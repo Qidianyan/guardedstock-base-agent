@@ -82,7 +82,7 @@ KNOWN_US_PUBLIC_CIDRS: tuple[ipaddress.IPv4Network, ...] = (
     ipaddress.IPv4Network("34.192.0.0/10"),   # AWS us-east-1
     ipaddress.IPv4Network("52.0.0.0/11"),     # AWS us-east-1
     ipaddress.IPv4Network("44.192.0.0/11"),   # AWS us-east
-    ipaddress.IPv4Network("208.67.222.0/24"), # OpenDNS San Francisco
+    ipaddress.IPv4Network("208.67.222.0/24"), # OpenDNS US public resolver
 )
 
 EXECUTION_PATH_PREFIXES: tuple[str, ...] = (

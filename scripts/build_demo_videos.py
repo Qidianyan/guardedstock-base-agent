@@ -54,9 +54,9 @@ AUDIO_DIR = WORK_DIR / "audio"
 SEGS_DIR = WORK_DIR / "segments"
 AUDIT_FRAMES_DIR = WORK_DIR / "audit_frames"
 
-UV_BIN = shutil.which("uv") or os.path.expanduser("~/.local/bin/uv")
-FFMPEG_BIN = shutil.which("ffmpeg") or os.path.expanduser("~/.local/bin/ffmpeg")
-FFPROBE_BIN = shutil.which("ffprobe") or os.path.expanduser("~/.local/bin/ffprobe")
+UV_BIN = shutil.which("uv") or str(Path.home() / ".local" / "bin" / "uv")
+FFMPEG_BIN = shutil.which("ffmpeg") or str(Path.home() / ".local" / "bin" / "ffmpeg")
+FFPROBE_BIN = shutil.which("ffprobe") or str(Path.home() / ".local" / "bin" / "ffprobe")
 VOICE_NAME = "en-US-AndrewNeural"
 
 # Strict Zero-Cool-Hue Institutional Palette (RGB tuples, every color has Hue in [0..145] U [355..360])

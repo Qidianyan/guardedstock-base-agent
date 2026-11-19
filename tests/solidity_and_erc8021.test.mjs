@@ -84,10 +84,29 @@ test("Institutional web terminal and SVG assets avoid prohibited blue/cyan/teal/
   assert.ok(html.includes("GuardedStock Agent"));
   assert.ok(js.includes("80218021802180218021802180218021"));
 
-  const svgCard = fs.existsSync(path.join(rootDir, "assets", "b20_mainnet_spread_card.svg")) ? path.join(rootDir, "assets", "b20_mainnet_spread_card.svg") : path.join(projectDir, "materials", "b20_mainnet_spread_card.svg");
+  const svgCard = path.join(projectDir, "materials", "b20_mainnet_spread_card.svg");
   if (fs.existsSync(svgCard)) {
     const svgText = fs.readFileSync(svgCard, "utf8");
     assert.ok(svgText.includes("#FAF7F2"));
     assert.ok(!svgText.toLowerCase().includes("#0052ff"));
   }
+});
+
+test("Static US-safe Judge Audit & ERC-8021 Verifier (docs/judge_audit.html) passes palette & selector parity", () => {
+  const judgeHtmlPath = path.join(rootDir, "docs", "judge_audit.html");
+  assert.ok(fs.existsSync(judgeHtmlPath), "docs/judge_audit.html must exist");
+  const judgeHtml = fs.readFileSync(judgeHtmlPath, "utf8");
+  const snapshot = JSON.parse(
+    fs.readFileSync(path.join(rootDir, "data", "base_mainnet_b20_snapshot.json"), "utf8")
+  );
+
+  for (const hexToken of ["#FAF7F2", "#18181B", "#B45309", "#15803D", "#B91C1C"]) {
+    assert.ok(judgeHtml.includes(hexToken), `Missing institutional token ${hexToken} in judge_audit.html`);
+  }
+  assert.ok(!judgeHtml.toLowerCase().includes("#0052ff"), "Base blue #0052FF is strictly prohibited");
+  assert.ok(judgeHtml.includes(String(snapshot.block_number)), "Embedded snapshot block number must match live JSON");
+  assert.ok(judgeHtml.includes(snapshot.snapshot_integrity_keccak256), "Embedded snapshot integrity hash must match");
+  assert.ok(judgeHtml.includes("80218021802180218021802180218021"), "ERC-8021 magic marker must be verified");
+  assert.ok(judgeHtml.includes("RFC 7725 HTTP 451"), "RFC 7725 HTTP 451 compliance simulator must be present");
+  assert.ok(judgeHtml.includes("2c2cee5f") && judgeHtml.includes("f3617117") && judgeHtml.includes("31e37c48"));
 });

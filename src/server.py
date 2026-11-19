@@ -56,6 +56,7 @@ from .execution.x402_signal import (
 
 CODE_ROOT = Path(__file__).resolve().parents[1]
 WEB_DIR = CODE_ROOT / "web"
+DOCS_DIR = CODE_ROOT / "docs"
 SNAPSHOT_FILE = CODE_ROOT / "data" / "base_mainnet_b20_snapshot.json"
 
 
@@ -373,6 +374,20 @@ def create_http_handler(app: GuardedStockApplication) -> type[BaseHTTPRequestHan
                     client_ip=self.client_address[0],
                 )
                 self._send_json(status, hdrs, body)
+                return
+
+            if parsed.path in {"/judge-audit", "/judge_audit.html", "/docs/judge_audit.html"}:
+                audit_file = (DOCS_DIR / "judge_audit.html").resolve()
+                if not str(audit_file).startswith(str(DOCS_DIR.resolve())) or not audit_file.is_file():
+                    self._send_json(404, {}, {"error": "Judge audit page not found"})
+                    return
+                content = audit_file.read_bytes()
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Content-Length", str(len(content)))
+                self.send_header("X-Compliance-Mode", "US_READ_ONLY_AUDIT_LOCKED")
+                self.end_headers()
+                self.wfile.write(content)
                 return
 
             rel = "index.html" if parsed.path in {"", "/"} else parsed.path.lstrip("/")

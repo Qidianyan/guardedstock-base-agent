@@ -17,8 +17,15 @@ Non-custodial autonomous AI guardrail and execution engine for **Coinbase B20 To
    - Implements Schema 0 and Schema 1 (`ox/erc8021` bit-for-bit parity), appending `0x...80218021802180218021802180218021` to every swap, Aave rescue, and x402 settlement calldata.
 5. **`Bankr` × `o1 Exchange` Smart Routing & `x402` Micropayments (`src/execution/router_bankr_o1.py`, `src/execution/x402_signal.py`)**
    - Compares concentrated-liquidity price impact across `o1 Exchange` and `Aerodrome Slipstream`, builds gated `Bankr` Agent API (`POST /agent/prompt` & `POST /wallet/submit`) envelopes (reading `BANKR_API_KEY` solely from environment variables), and serves an `HTTP 402` (`$0.01 USDC` EIP-3009 `TransferWithAuthorization`) machine-payable alpha endpoint.
-6. **Editorial Institutional Web Terminal (`web/`)**
+6. **Editorial Institutional Web Terminal (`web/`) & US-Safe Static Judge Audit (`docs/judge_audit.html`)**
    - Warm Parchment (`#FAF7F2`) & Wall Street Charcoal (`#18181B`) dual-theme interface with Cast Amber (`#B45309`), Forest Green (`#15803D`), and Cinnabar Red (`#B91C1C`) — audited for zero blue/cyan/teal/purple hues.
+   - Zero-dependency static US-safe read-only verifier at [`docs/judge_audit.html`](docs/judge_audit.html) (also served at `GET /judge-audit`): embeds the Nov 19, 2026 Base Mainnet Block `#59,558,942` B20 spread chart (`$31,645,748.36` tracked cap, `AMZNc -27.22 bps` discount alpha), interactive Bankr / o1 Exchange / `StockGuardMandate.sol` calldata & byte-exact `ERC-8021` Schema 0/1 decoder, and an RFC 7725 `HTTP 451` anti-spoofing compliance simulator.
+
+## Live Demo & Verification Links
+
+- **Live YouTube Walkthrough (1080p30 Narrated)**: `https://youtu.be/KNBCxEMOw6Y`
+- **Public Repository**: `https://github.com/Qidianyan/guardedstock-base-agent`
+- **Offline / Browser Judge Audit & ERC-8021 Verifier**: open `docs/judge_audit.html` directly or run `python3 -m src.server` and visit `http://127.0.0.1:8453/judge-audit`
 
 ## Quick Start
 
@@ -36,7 +43,8 @@ npm test && python3 -m pytest tests -v
 python3 -m src.server
 ```
 
-## Live Base Mainnet B20 Spread Telemetry
+
+## Live Base Mainnet B20 Spread Telemetry (Nov 19, 2026 · Block `#59,558,942`)
 
 ![Base Mainnet B20 Spread Card](assets/b20_mainnet_spread_card.svg)
 

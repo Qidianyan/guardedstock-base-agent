@@ -20,6 +20,8 @@ from src.execution.mandate_guard import SEL_EXECUTE_AAVE_RESCUE, SEL_EXECUTE_GUA
 
 CODE_ROOT = Path(__file__).resolve().parents[1]
 WEB_DIR = CODE_ROOT / "web"
+DOCS_DIR = CODE_ROOT / "docs"
+JUDGE_AUDIT_HTML = DOCS_DIR / "judge_audit.html"
 
 FORBIDDEN_NAMED_COLORS = {
     "blue",
@@ -94,16 +96,15 @@ def test_web_ui_zero_blue_teal_cyan_purple_violations() -> None:
     web_files = [
         p for p in WEB_DIR.rglob("*") if p.is_file() and p.suffix.lower() in {".css", ".html", ".js", ".svg"}
     ]
-    assets_dir = CODE_ROOT / "assets"
-    if assets_dir.is_dir():
-        for p in assets_dir.iterdir():
-            if p.is_file() and p.suffix.lower() in {".svg", ".css", ".html"}:
+    if DOCS_DIR.is_dir():
+        for p in DOCS_DIR.rglob("*"):
+            if p.is_file() and p.suffix.lower() in {".css", ".html", ".js", ".svg"}:
                 web_files.append(p)
     if materials_dir.is_dir():
         for p in materials_dir.iterdir():
             if p.is_file() and p.suffix.lower() in {".svg", ".css", ".html"}:
                 web_files.append(p)
-    assert len(web_files) >= 3
+    assert len(web_files) >= 4
 
     violations: list[str] = []
     for path in web_files:
@@ -202,19 +203,86 @@ def test_python_and_solidity_abi_selectors_match_bit_for_bit() -> None:
     assert SEL_EXECUTE_AAVE_RESCUE == sol_rescue_sel
 
 
+def test_static_judge_audit_page_completeness_and_zero_cool_hues() -> None:
+    assert JUDGE_AUDIT_HTML.is_file(), "code/docs/judge_audit.html must exist"
+    html = JUDGE_AUDIT_HTML.read_text(encoding="utf-8")
+    snap = json.loads((CODE_ROOT / "data" / "base_mainnet_b20_snapshot.json").read_text(encoding="utf-8"))
+
+    # Embedded snapshot parity with live captured Base Mainnet snapshot
+    assert str(snap["block_number"]) in html
+    assert snap["block_hash"] in html
+    assert snap["snapshot_integrity_keccak256"] in html
+    for st in snap["stocks"]:
+        assert st["symbol"] in html
+        assert st["token_address"] in html
+
+    # Required US-safe read-only audit, RFC 7725 HTTP 451, ERC-8021 decoder, and Bankr/o1 features
+    for required_token in (
+        "US-SAFE READ-ONLY AUDIT",
+        "RFC 7725 HTTP 451",
+        "80218021802180218021802180218021",
+        "bc_guardedstock",
+        "o1_exchange_aggregator",
+        "https://api.bankr.bot/agent/prompt",
+        "https://youtu.be/KNBCxEMOw6Y",
+        "https://github.com/Qidianyan/guardedstock-base-agent",
+        "2c2cee5f",
+        "f3617117",
+        "31e37c48",
+        "a026383e",
+        "e3ee160e",
+    ):
+        assert required_token in html, f"judge_audit.html missing required element: {required_token}"
+
+    # Verify zero external CDN stylesheets/scripts (100% self-contained)
+    assert "<script src=\"http" not in html.lower()
+    assert "<link rel=\"stylesheet\" href=\"http" not in html.lower()
+
+    # Verify inline <style> avoids forbidden named CSS colors
+    style_match = re.search(r"<style>(.*?)</style>", html, re.S | re.I)
+    assert style_match is not None
+    style_words = re.findall(r"(?<=[:\s,])([a-zA-Z]+)(?=[;\s\)\}])", style_match.group(1).lower())
+    bad_named = [w for w in style_words if w in FORBIDDEN_NAMED_COLORS]
+    assert bad_named == [], f"judge_audit.html contains forbidden named CSS colors: {bad_named}"
+
+
+def test_http_server_serves_us_safe_judge_audit_route() -> None:
+    import threading
+    import urllib.request
+    from http.server import ThreadingHTTPServer
+    from src.server import GuardedStockApplication, create_http_handler
+
+    app = GuardedStockApplication()
+    server = ThreadingHTTPServer(("127.0.0.1", 0), create_http_handler(app))
+    port = server.server_address[1]
+    t = threading.Thread(target=server.serve_forever, daemon=True)
+    t.start()
+    try:
+        for route in ("/judge-audit", "/docs/judge_audit.html"):
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}{route}", timeout=5) as resp:
+                assert resp.status == 200
+                assert resp.headers.get("X-Compliance-Mode") == "US_READ_ONLY_AUDIT_LOCKED"
+                body = resp.read().decode("utf-8")
+                assert "US-SAFE READ-ONLY AUDIT" in body
+                assert "80218021802180218021802180218021" in body
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
 def test_rendered_mp4_videos_spec_and_zero_cool_hsv() -> None:
+    import os
     import shutil
     import subprocess
     import tempfile
+    import pytest
     from PIL import Image
 
-    import os
-    import pytest
     ffprobe_bin = shutil.which("ffprobe") or os.path.expanduser("~/.local/bin/ffprobe")
     ffmpeg_bin = shutil.which("ffmpeg") or os.path.expanduser("~/.local/bin/ffmpeg")
     video_dir = CODE_ROOT.parent / "materials" / "video"
     if not video_dir.is_dir():
-        pytest.skip("Rendered MP4 demo videos are hosted externally and excluded from Git")
+        pytest.skip("Rendered MP4 demo videos are hosted externally (https://youtu.be/KNBCxEMOw6Y) and excluded from Git")
     specs = [
         ("GuardedStock_Base_S+_Demo.mp4", 120.0, 155.0),
         ("GuardedStock_X_Teaser_35s.mp4", 30.0, 38.0),

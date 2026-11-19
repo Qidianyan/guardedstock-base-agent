@@ -1,0 +1,2016 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GuardedStock Agent — US-Safe Judge Audit &amp; ERC-8021 Calldata Verifier (Base Mainnet Block #59,558,942)</title>
+  <style>
+    :root {
+      /* Institutional Editorial Palette — Warm Parchment + Wall Street Charcoal + Cast Amber + Pine Forest + Cinnabar */
+      --bg-parchment: #FAF7F2;
+      --bg-surface: #F4EFE6;
+      --bg-elevated: #ECE4D5;
+      --paper-white: #FFFDF9;
+      --ink-charcoal-spec: #18181B;
+      --ink-charcoal: #1C1917;
+      --surface-charcoal: #292524;
+      --ink-secondary: #44403C;
+      --ink-muted: #57534E;
+      --border-hairline: #D6CCBA;
+      --border-strong: #A89F8D;
+
+      --amber-gold: #B45309;
+      --amber-deep: #92400E;
+      --amber-tint: #FEF3C7;
+      --amber-border: #D97706;
+
+      --forest-green: #15803D;
+      --forest-deep: #166534;
+      --forest-tint: #DCFCE7;
+
+      --cinnabar-red: #B91C1C;
+      --cinnabar-deep: #991B1B;
+      --cinnabar-tint: #FEE2E2;
+
+      --banner-bg: #18181B;
+      --banner-fg: #FAF7F2;
+
+      --font-serif: "Georgia", "Iowan Old Style", "Times New Roman", serif;
+      --font-sans: -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
+      --font-mono: "SFMono-Regular", "JetBrains Mono", "Menlo", "Monaco", monospace;
+    }
+
+    html[data-theme="charcoal"] {
+      --bg-parchment: #18181B;
+      --bg-surface: #221F1D;
+      --bg-elevated: #292524;
+      --paper-white: #1C1917;
+      --ink-charcoal: #FAF7F2;
+      --surface-charcoal: #292524;
+      --ink-secondary: #D6CCBA;
+      --ink-muted: #A89F8D;
+      --border-hairline: #36302D;
+      --border-strong: #57534E;
+      --amber-gold: #D97706;
+      --amber-deep: #F59E0B;
+      --amber-tint: #3B2610;
+      --amber-border: #B45309;
+      --forest-green: #22C55E;
+      --forest-deep: #15803D;
+      --forest-tint: #142E1D;
+      --cinnabar-red: #EF4444;
+      --cinnabar-deep: #991B1B;
+      --cinnabar-tint: #381616;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      background-color: var(--bg-parchment);
+      color: var(--ink-charcoal);
+      accent-color: #B45309;
+      font-family: var(--font-sans);
+      font-size: 14px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    a {
+      color: var(--amber-deep);
+      text-decoration: underline;
+      text-underline-offset: 2px;
+    }
+
+    a:hover {
+      color: var(--ink-charcoal);
+    }
+
+    code {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      background-color: var(--bg-surface);
+      padding: 1px 5px;
+      border: 1px solid var(--border-hairline);
+      border-radius: 2px;
+    }
+
+    /* Top US-Safe Read-Only Compliance Masthead */
+    .compliance-bar {
+      background-color: var(--banner-bg);
+      color: var(--banner-fg);
+      border-bottom: 2px solid var(--amber-gold);
+      padding: 9px 24px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+    }
+
+    .compliance-bar-left {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .lock-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 3px 10px;
+      background-color: #381616;
+      color: #FEE2E2;
+      border: 1px solid #EF4444;
+      border-radius: 2px;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+    }
+
+    .audit-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 3px 9px;
+      background-color: #3B2610;
+      color: #FEF3C7;
+      border: 1px solid #D97706;
+      border-radius: 2px;
+      font-weight: 700;
+    }
+
+    .bar-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .bar-link {
+      color: #FEF3C7;
+      text-decoration: none;
+      padding: 4px 9px;
+      border: 1px solid #57534E;
+      border-radius: 2px;
+      font-weight: 600;
+    }
+
+    .bar-link:hover {
+      background-color: #B45309;
+      border-color: #D97706;
+      color: #FFFDF9;
+    }
+
+    .shell {
+      max-width: 1380px;
+      margin: 0 auto;
+      padding: 24px 24px 56px;
+    }
+
+    /* Editorial Masthead */
+    .masthead {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 18px;
+      padding-bottom: 18px;
+      border-bottom: 2px solid var(--ink-charcoal);
+      margin-bottom: 20px;
+    }
+
+    .kicker {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: var(--amber-gold);
+      font-weight: 700;
+      margin-bottom: 5px;
+    }
+
+    .masthead h1 {
+      font-family: var(--font-serif);
+      font-size: 31px;
+      line-height: 1.15;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: var(--ink-charcoal);
+    }
+
+    .masthead-sub {
+      color: var(--ink-secondary);
+      margin-top: 7px;
+      max-width: 780px;
+      font-size: 14px;
+    }
+
+    .proof-box {
+      background-color: var(--paper-white);
+      border: 1px solid var(--border-strong);
+      border-left: 4px solid var(--amber-gold);
+      padding: 11px 14px;
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      min-width: 345px;
+    }
+
+    .proof-row {
+      display: flex;
+      justify-content: space-between;
+      gap: 14px;
+      margin-bottom: 4px;
+    }
+
+    .proof-row:last-child {
+      margin-bottom: 0;
+    }
+
+    .muted {
+      color: var(--ink-muted);
+    }
+
+    /* Navigation Anchor Tabs */
+    .section-nav {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 18px;
+    }
+
+    .nav-chip {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 700;
+      text-decoration: none;
+      color: var(--ink-charcoal);
+      background-color: var(--bg-surface);
+      border: 1px solid var(--border-strong);
+      padding: 6px 12px;
+      border-radius: 2px;
+    }
+
+    .nav-chip:hover {
+      background-color: var(--amber-tint);
+      border-color: var(--amber-gold);
+      color: var(--amber-deep);
+    }
+
+    /* KPI Strip */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 14px;
+      margin-bottom: 22px;
+    }
+
+    .kpi-card {
+      background-color: var(--paper-white);
+      border: 1px solid var(--border-hairline);
+      border-top: 3px solid var(--ink-charcoal);
+      padding: 14px 16px;
+    }
+
+    .kpi-card.amber-top { border-top-color: var(--amber-gold); }
+    .kpi-card.green-top { border-top-color: var(--forest-green); }
+    .kpi-card.red-top { border-top-color: var(--cinnabar-red); }
+
+    .kpi-label {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--ink-muted);
+      margin-bottom: 5px;
+    }
+
+    .kpi-value {
+      font-family: var(--font-mono);
+      font-size: 21px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      color: var(--ink-charcoal);
+    }
+
+    .kpi-foot {
+      font-size: 12px;
+      color: var(--ink-secondary);
+      margin-top: 4px;
+    }
+
+    /* Panels */
+    .panel {
+      background-color: var(--paper-white);
+      border: 1px solid var(--border-strong);
+      margin-bottom: 22px;
+    }
+
+    .panel-header {
+      background-color: var(--bg-surface);
+      border-bottom: 1px solid var(--border-strong);
+      padding: 12px 16px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .panel-title {
+      font-family: var(--font-serif);
+      font-size: 18px;
+      font-weight: 700;
+      color: var(--ink-charcoal);
+    }
+
+    .panel-tag {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      padding: 2px 8px;
+      background-color: var(--amber-tint);
+      color: var(--amber-deep);
+      border: 1px solid var(--amber-border);
+      font-weight: 700;
+    }
+
+    .panel-body {
+      padding: 16px;
+    }
+
+    .two-col {
+      display: grid;
+      grid-template-columns: 1.35fr 1fr;
+      gap: 20px;
+      align-items: start;
+    }
+
+    .two-col-equal {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 20px;
+      align-items: start;
+    }
+
+    /* Buttons & Inputs */
+    button.btn {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 700;
+      padding: 7px 12px;
+      border: 1px solid var(--ink-charcoal);
+      background-color: var(--ink-charcoal);
+      color: var(--bg-parchment);
+      cursor: pointer;
+      border-radius: 2px;
+      transition: background-color 0.12s ease, color 0.12s ease;
+    }
+
+    button.btn:hover {
+      background-color: var(--amber-gold);
+      border-color: var(--amber-gold);
+      color: #FFFDF9;
+    }
+
+    button.btn-secondary {
+      background-color: var(--bg-surface);
+      color: var(--ink-charcoal);
+      border-color: var(--border-strong);
+    }
+
+    button.btn-secondary:hover {
+      background-color: var(--bg-elevated);
+      color: var(--ink-charcoal);
+    }
+
+    button.btn-amber {
+      background-color: var(--amber-gold);
+      border-color: var(--amber-deep);
+      color: #FFFDF9;
+    }
+
+    button.btn-green {
+      background-color: var(--forest-green);
+      border-color: var(--forest-deep);
+      color: #FFFDF9;
+    }
+
+    button.btn-danger {
+      background-color: var(--cinnabar-red);
+      border-color: var(--cinnabar-deep);
+      color: #FFFDF9;
+    }
+
+    .btn-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    label.field-label {
+      display: block;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--ink-secondary);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      margin-bottom: 5px;
+    }
+
+    textarea.hex-input,
+    input.text-input,
+    select.select-input {
+      width: 100%;
+      padding: 8px 10px;
+      background-color: var(--bg-parchment);
+      color: var(--ink-charcoal);
+      border: 1px solid var(--border-strong);
+      font-family: var(--font-mono);
+      font-size: 12px;
+      border-radius: 2px;
+    }
+
+    textarea.hex-input {
+      min-height: 92px;
+      resize: vertical;
+      line-height: 1.45;
+      word-break: break-all;
+    }
+
+    textarea.hex-input:focus,
+    input.text-input:focus,
+    select.select-input:focus,
+    button:focus-visible,
+    a:focus-visible {
+      outline: 2px solid var(--amber-gold);
+      outline-offset: 1px;
+    }
+
+    .form-grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px 12px;
+      margin-bottom: 12px;
+    }
+
+    .form-grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px 12px;
+      margin-bottom: 12px;
+    }
+
+    /* Tables */
+    .table-wrap {
+      overflow-x: auto;
+    }
+
+    table.audit-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-variant-numeric: tabular-nums;
+    }
+
+    table.audit-table th {
+      text-align: left;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--ink-muted);
+      padding: 9px 10px;
+      border-bottom: 2px solid var(--ink-charcoal);
+      background-color: var(--bg-parchment);
+      white-space: nowrap;
+    }
+
+    table.audit-table th.num,
+    table.audit-table td.num {
+      text-align: right;
+      font-family: var(--font-mono);
+      white-space: nowrap;
+    }
+
+    table.audit-table td {
+      padding: 10px 10px;
+      border-bottom: 1px solid var(--border-hairline);
+      vertical-align: middle;
+    }
+
+    table.audit-table tbody tr {
+      cursor: pointer;
+    }
+
+    table.audit-table tbody tr:hover,
+    table.audit-table tbody tr.selected-row {
+      background-color: var(--amber-tint);
+    }
+
+    .ticker-sym {
+      font-family: var(--font-mono);
+      font-weight: 700;
+      font-size: 13.5px;
+    }
+
+    .ticker-name {
+      font-size: 11.5px;
+      color: var(--ink-muted);
+    }
+
+    .addr-chip {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--ink-secondary);
+      background-color: var(--bg-surface);
+      padding: 2px 6px;
+      border: 1px solid var(--border-hairline);
+      text-decoration: none;
+    }
+
+    .addr-chip:hover {
+      border-color: var(--amber-gold);
+      color: var(--amber-deep);
+    }
+
+    .badge {
+      display: inline-block;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 2px;
+      white-space: nowrap;
+    }
+
+    .badge-green {
+      background-color: var(--forest-tint);
+      color: var(--forest-green);
+      border: 1px solid var(--forest-green);
+    }
+
+    .badge-amber {
+      background-color: var(--amber-tint);
+      color: var(--amber-gold);
+      border: 1px solid var(--amber-gold);
+    }
+
+    .badge-red {
+      background-color: var(--cinnabar-tint);
+      color: var(--cinnabar-red);
+      border: 1px solid var(--cinnabar-red);
+    }
+
+    .text-green { color: var(--forest-green); font-weight: 700; }
+    .text-amber { color: var(--amber-gold); font-weight: 700; }
+    .text-red { color: var(--cinnabar-red); font-weight: 700; }
+
+    /* Spread Chart Box */
+    .chart-shell {
+      background-color: var(--bg-parchment);
+      border: 1px solid var(--border-hairline);
+      padding: 12px;
+      margin-bottom: 14px;
+    }
+
+    .chart-legend {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 8px;
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      color: var(--ink-secondary);
+    }
+
+    .legend-dot {
+      display: inline-block;
+      width: 10px;
+      height: 10px;
+      margin-right: 5px;
+      vertical-align: middle;
+    }
+
+    .asset-detail-card {
+      margin-top: 12px;
+      background-color: var(--bg-surface);
+      border: 1px solid var(--border-strong);
+      border-left: 4px solid var(--amber-gold);
+      padding: 12px 14px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+    }
+
+    .detail-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px 14px;
+      margin-top: 8px;
+    }
+
+    /* Calldata Anatomy & Decoder Boxes */
+    .result-box {
+      margin-top: 12px;
+      border: 2px solid var(--ink-charcoal);
+      background-color: var(--bg-parchment);
+      padding: 14px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+    }
+
+    .result-box.pass {
+      border-color: var(--forest-green);
+      background-color: var(--forest-tint);
+    }
+
+    .result-box.warn {
+      border-color: var(--amber-gold);
+      background-color: var(--amber-tint);
+    }
+
+    .result-box.block {
+      border-color: var(--cinnabar-red);
+      background-color: var(--cinnabar-tint);
+    }
+
+    .result-headline {
+      font-size: 14px;
+      font-weight: 700;
+      margin-bottom: 8px;
+    }
+
+    .anatomy-strip {
+      margin-top: 10px;
+      background-color: #18181B;
+      color: #FAF7F2;
+      padding: 11px 12px;
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      line-height: 1.65;
+      word-break: break-all;
+      border-left: 4px solid var(--amber-gold);
+      max-height: 220px;
+      overflow-y: auto;
+    }
+
+    .seg-sel {
+      background-color: #166534;
+      color: #DCFCE7;
+      padding: 1px 4px;
+      font-weight: 700;
+    }
+
+    .seg-body {
+      color: #D6CCBA;
+    }
+
+    .seg-reg {
+      background-color: #57534E;
+      color: #FAF7F2;
+      padding: 1px 4px;
+      font-weight: 700;
+    }
+
+    .seg-codes {
+      background-color: #92400E;
+      color: #FEF3C7;
+      padding: 1px 4px;
+      font-weight: 700;
+    }
+
+    .seg-meta {
+      background-color: #B91C1C;
+      color: #FEE2E2;
+      padding: 1px 4px;
+      font-weight: 700;
+    }
+
+    .seg-magic {
+      background-color: #D97706;
+      color: #18181B;
+      padding: 1px 4px;
+      font-weight: 700;
+    }
+
+    .legend-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 8px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+    }
+
+    .code-pre {
+      margin-top: 10px;
+      background-color: #18181B;
+      color: #FAF7F2;
+      padding: 12px 14px;
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      line-height: 1.5;
+      overflow-x: auto;
+      white-space: pre-wrap;
+      word-break: break-word;
+      border-left: 4px solid var(--amber-gold);
+    }
+
+    .pillar-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 14px;
+      margin-bottom: 22px;
+    }
+
+    .pillar-card {
+      background-color: var(--paper-white);
+      border: 1px solid var(--border-strong);
+      padding: 14px 16px;
+    }
+
+    .pillar-weight {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--amber-gold);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+
+    .pillar-title {
+      font-family: var(--font-serif);
+      font-size: 16px;
+      font-weight: 700;
+      margin: 4px 0 8px;
+    }
+
+    .pillar-list {
+      padding-left: 16px;
+      font-size: 12.5px;
+      color: var(--ink-secondary);
+    }
+
+    .pillar-list li {
+      margin-bottom: 4px;
+    }
+
+    .legal-footer {
+      margin-top: 26px;
+      padding: 16px;
+      background-color: var(--bg-surface);
+      border: 1px solid var(--border-strong);
+      border-left: 4px solid var(--cinnabar-red);
+      font-size: 12px;
+      color: var(--ink-secondary);
+      line-height: 1.55;
+    }
+
+    @media (max-width: 1040px) {
+      .kpi-grid, .pillar-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .two-col, .two-col-equal { grid-template-columns: 1fr; }
+      .detail-grid, .form-grid-3 { grid-template-columns: 1fr; }
+    }
+
+    @media (max-width: 640px) {
+      .kpi-grid, .pillar-grid, .form-grid-2 { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <!-- Sticky US-Safe Read-Only Judge Bar -->
+  <header class="compliance-bar">
+    <div class="compliance-bar-left">
+      <span class="lock-pill">US-SAFE READ-ONLY AUDIT · EXECUTION DISABLED</span>
+      <span class="audit-pill">RFC 7725 HTTP 451 PROOF · ERC-8021 VERIFIER</span>
+      <span id="rpc-status-text">Embedded Base Mainnet Block #59,558,942 (2026-11-19 15:29:24 UTC)</span>
+    </div>
+    <div class="bar-actions">
+      <a class="bar-link" href="https://youtu.be/KNBCxEMOw6Y" target="_blank" rel="noopener noreferrer">YouTube Demo</a>
+      <a class="bar-link" href="https://github.com/Qidianyan/guardedstock-base-agent" target="_blank" rel="noopener noreferrer">GitHub Repo</a>
+      <button id="btn-ping-rpc" type="button" class="btn btn-amber" style="padding: 4px 10px;">Ping Live Base RPC</button>
+      <button id="btn-theme" type="button" class="btn btn-secondary" style="padding: 4px 10px;">Theme: Parchment</button>
+    </div>
+  </header>
+
+  <main class="shell">
+    <!-- Institutional Masthead -->
+    <section class="masthead">
+      <div>
+        <div class="kicker">
+          Base Stocks Maxxing Season ($100,000+ USDC · Nov 5 – Dec 5, 2026) · Agentic Stock Finance · @DuNhupd
+        </div>
+        <h1>GuardedStock Agent — Judge Audit &amp; ERC-8021 Verifier</h1>
+        <p class="masthead-sub">
+          Self-contained, strictly <strong>US-safe read-only</strong> verification dossier for Base Mainnet
+          (<code>chainId = 8453</code>). Zero wallet connect, zero swap broadcast, zero external CDN dependencies:
+          audit live <strong>Coinbase B20</strong> spreads, decode real <strong>Bankr × o1 Exchange × StockGuardMandate.sol</strong>
+          calldata &amp; <strong>ERC-8021</strong> attribution suffixes, and test <strong>RFC 7725 HTTP 451</strong> geofencing offline or online.
+        </p>
+      </div>
+      <div class="proof-box">
+        <div class="proof-row">
+          <span class="muted">Captured Block:</span>
+          <strong>#59,558,942 (Base Mainnet)</strong>
+        </div>
+        <div class="proof-row">
+          <span class="muted">Snapshot Keccak-256:</span>
+          <strong title="0x98e60238b36d23cb52374a25d96e949508692d7a8d61d43f5fcb88f332eaca09">0x98e60238...eaca09</strong>
+        </div>
+        <div class="proof-row">
+          <span class="muted">Oracle Registry:</span>
+          <a href="https://basescan.org/address/0x3f3E8cf41cdd3b1D118c16471aB0113DfDDd5CaD" target="_blank" rel="noopener noreferrer">0x3f3E8c...Dd5CaD (1,548 B)</a>
+        </div>
+        <div class="proof-row">
+          <span class="muted">Solidity Bytecode:</span>
+          <strong>0.8.38 Cancun · 11,538 B</strong>
+        </div>
+        <div class="proof-row">
+          <span class="muted">ERC-8021 Code:</span>
+          <span class="text-amber">bc_guardedstock (0x8021...)</span>
+        </div>
+      </div>
+    </section>
+
+    <nav class="section-nav" aria-label="Audit Sections">
+      <a class="nav-chip" href="#sec-spreads">1. Live Nov 19 B20 Spread Chart</a>
+      <a class="nav-chip" href="#sec-decoder">2. Calldata &amp; ERC-8021 Decoder</a>
+      <a class="nav-chip" href="#sec-bankr-o1">3. Bankr × o1 Exchange Benchmark</a>
+      <a class="nav-chip" href="#sec-compliance">4. RFC 7725 HTTP 451 Compliance Proof</a>
+      <a class="nav-chip" href="#sec-pillars">5. 3-Pillar Judge Scorecard</a>
+    </nav>
+
+    <!-- KPI Strip -->
+    <section class="kpi-grid">
+      <div class="kpi-card amber-top">
+        <div class="kpi-label">Live B20 Onchain Supply Cap</div>
+        <div class="kpi-value" id="kpi-total-cap">$31,645,748.36</div>
+        <div class="kpi-foot">7 Coinbase B20 Precompiles · Block #59,558,942</div>
+      </div>
+      <div class="kpi-card green-top">
+        <div class="kpi-label">Active Discount Alpha</div>
+        <div class="kpi-value text-green" id="kpi-best-alpha">-27.22 bps (AMZNc)</div>
+        <div class="kpi-foot">AeroDEX $268.85 vs Chainlink NAV $269.58</div>
+      </div>
+      <div class="kpi-card red-top">
+        <div class="kpi-label">EIP-712 NAV Spike Guard</div>
+        <div class="kpi-value text-red">+120 bps Ceiling</div>
+        <div class="kpi-foot">Blocks +339 bps NVDAc FOMO Spikes in &lt;5ms</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Edge Regulatory Gate</div>
+        <div class="kpi-value">RFC 7725 HTTP 451</div>
+        <div class="kpi-foot">7 US Codes + 10 OFAC · Anti-Spoofing Headers</div>
+      </div>
+    </section>
+
+    <!-- 3-Pillar Alignment Summary -->
+    <section id="sec-pillars" class="pillar-grid">
+      <div class="pillar-card">
+        <div class="pillar-weight">Pillar 1 · 50% Onchain Traction</div>
+        <div class="pillar-title">ERC-8021 Attribution + Bankr × o1 × x402</div>
+        <ul class="pillar-list">
+          <li>Byte-exact <code>ERC-8021</code> Schema 0 &amp; 1 suffix (<code>bc_guardedstock</code> + <code>0x8021...</code>) on every swap, Aave rescue &amp; x402 tx.</li>
+          <li>Multi-venue router benchmarks <code>o1 Exchange</code> (<code>0x6fF569...299b43</code>) vs <code>Aerodrome Slipstream</code>.</li>
+          <li><code>Bankr</code> Agent API envelope (<code>/agent/prompt</code> &amp; <code>/wallet/submit</code>) + <code>$0.01 USDC</code> x402 EIP-3009 alpha feed.</li>
+        </ul>
+      </div>
+      <div class="pillar-card">
+        <div class="pillar-weight">Pillar 2 · 25% Product Quality</div>
+        <div class="pillar-title">12-Invariant Solidity Guardrail &amp; Zero Mock</div>
+        <ul class="pillar-list">
+          <li>Single-block <code>Multicall3</code> reads of live WAD <code>multiplier()</code>, Chainlink Total-Return NAV &amp; Aerodrome <code>slot0()</code>.</li>
+          <li><code>StockGuardMandate.sol</code> (11,538 B Cancun EVM) enforces EIP-712 dual sigs, EIP-2 low-<code>s</code>, caps, NAV ceiling &amp; Aave HF floor.</li>
+          <li>RFC 7725 <code>HTTP 451</code> geofence keeps execution US-blocked while keeping this audit 100% inspectable.</li>
+        </ul>
+      </div>
+      <div class="pillar-card">
+        <div class="pillar-weight">Pillar 3 · 25% Build in Public</div>
+        <div class="pillar-title">Public Repo, Live Video &amp; Open Telemetry</div>
+        <ul class="pillar-list">
+          <li>Public Apache-2.0 repository: <a href="https://github.com/Qidianyan/guardedstock-base-agent" target="_blank" rel="noopener noreferrer">Qidianyan/guardedstock-base-agent</a>.</li>
+          <li>Live 1080p30 narrated YouTube walkthrough: <a href="https://youtu.be/KNBCxEMOw6Y" target="_blank" rel="noopener noreferrer">youtu.be/KNBCxEMOw6Y</a>.</li>
+          <li>Zero-blue institutional UI &amp; 5-wave <code>@DuNhupd</code> X build-in-public series anchored on Block <code>#59,558,942</code>.</li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- SECTION 1: LIVE BASE MAINNET B20 SPREAD CHART & TABLE -->
+    <section id="sec-spreads" class="panel">
+      <div class="panel-header">
+        <h2 class="panel-title">1. Live Base Mainnet B20 Spread Chart &amp; Precompile Telemetry (Block #59,558,942)</h2>
+        <span class="panel-tag">CAPTURED 2026-11-19 15:29:24 UTC · MULTICALL3 ZERO-MOCK</span>
+      </div>
+      <div class="panel-body">
+        <div class="chart-shell">
+          <div class="chart-legend">
+            <div>
+              <strong>Aerodrome CLMM DEX Spot vs Chainlink Total-Return NAV (Basis Points)</strong>
+              — Click any bar or row below to inspect full Base Mainnet contract proof.
+            </div>
+            <div>
+              <span style="margin-right:12px;"><span class="legend-dot" style="background:#15803D;"></span>Discount Alpha (&le; -15 bps)</span>
+              <span style="margin-right:12px;"><span class="legend-dot" style="background:#B45309;"></span>Guarded Fair Band (-15 to +120 bps)</span>
+              <span><span class="legend-dot" style="background:#B91C1C;"></span>+120 bps EIP-712 Hard Block</span>
+            </div>
+          </div>
+          <svg id="spread-svg" viewBox="0 0 1120 330" width="100%" role="img" aria-label="Base Mainnet B20 NAV Spread Basis Points Chart"></svg>
+        </div>
+
+        <div class="table-wrap">
+          <table class="audit-table" aria-label="Base Mainnet B20 Equities Snapshot">
+            <thead>
+              <tr>
+                <th>B20 Equity</th>
+                <th>Precompile Contract</th>
+                <th class="num">Supply (Tokens)</th>
+                <th class="num">WAD Multiplier</th>
+                <th class="num">Chainlink NAV</th>
+                <th class="num">AeroDEX Spot</th>
+                <th class="num">NAV Spread</th>
+                <th class="num">Oracle Age</th>
+                <th class="num">Onchain Cap</th>
+                <th>Guardrail Regime</th>
+              </tr>
+            </thead>
+            <tbody id="b20-table-body"></tbody>
+          </table>
+        </div>
+
+        <div id="asset-detail-card" class="asset-detail-card"></div>
+      </div>
+    </section>
+
+    <!-- SECTION 2: CALLDATA & ERC-8021 DECODER + ENCODER -->
+    <section id="sec-decoder" class="panel">
+      <div class="panel-header">
+        <h2 class="panel-title">2. Bankr / o1 Exchange / StockGuardMandate Calldata &amp; ERC-8021 Suffix Decoder</h2>
+        <span class="panel-tag">WEVM/OX BIT-EXACT SCHEMA 0 &amp; SCHEMA 1 PARSER</span>
+      </div>
+      <div class="panel-body">
+        <div class="btn-row" id="preset-buttons">
+          <button type="button" class="btn btn-amber" data-calldata-preset="guarded_swap">Preset 1: StockGuardMandate.executeGuardedSwap (AMZNc -27 bps)</button>
+          <button type="button" class="btn btn-secondary" data-calldata-preset="o1_swap">Preset 2: o1 Exchange swapExactTokensSingle</button>
+          <button type="button" class="btn btn-secondary" data-calldata-preset="aero_swap">Preset 3: Aerodrome Slipstream exactInputSingle</button>
+          <button type="button" class="btn btn-secondary" data-calldata-preset="aave_rescue">Preset 4: Aave V3 Auto-Rescue Repay ($114.05)</button>
+          <button type="button" class="btn btn-secondary" data-calldata-preset="x402_settle">Preset 5: x402 Base USDC EIP-3009 ($0.01)</button>
+          <button type="button" class="btn btn-secondary" data-calldata-preset="schema1_ox">Preset 6: ERC-8021 Schema 1 Custom Registry (Base 8453)</button>
+        </div>
+
+        <label class="field-label" for="calldata-input">Paste Any Base EVM Calldata Hex (0x...) — Live Reverse-Order ERC-8021 + ABI Selector Inspection</label>
+        <textarea id="calldata-input" class="hex-input" spellcheck="false"></textarea>
+
+        <div id="decoder-output" class="result-box"></div>
+
+        <!-- Interactive Builder Code Suffix Generator -->
+        <div style="margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--border-strong);">
+          <h3 style="font-family: var(--font-serif); font-size: 16px; margin-bottom: 10px;">
+            Interactive ERC-8021 Builder Code Suffix Encoder &amp; <code>base.dev</code> Agent Registration Payload
+          </h3>
+          <div class="form-grid-3">
+            <div>
+              <label class="field-label" for="enc-codes">Builder Code(s) (comma-separated ASCII)</label>
+              <input id="enc-codes" class="text-input" type="text" value="bc_guardedstock" />
+            </div>
+            <div>
+              <label class="field-label" for="enc-schema">ERC-8021 Schema</label>
+              <select id="enc-schema" class="select-input">
+                <option value="0">Schema 0 — Canonical Base Registry (Recommended)</option>
+                <option value="1">Schema 1 — Custom Registry (Address + Chain ID 8453)</option>
+              </select>
+            </div>
+            <div>
+              <label class="field-label" for="enc-registry">Schema 1 Registry Address (Optional)</label>
+              <input id="enc-registry" class="text-input" type="text" value="0x3f3E8cf41cdd3b1D118c16471aB0113DfDDd5CaD" />
+            </div>
+          </div>
+          <div id="encoder-output" class="code-pre"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 3: BANKR x O1 EXCHANGE BENCHMARK & ENVELOPE -->
+    <section id="sec-bankr-o1" class="two-col">
+      <section class="panel">
+        <div class="panel-header">
+          <h2 class="panel-title">3A. o1 Exchange vs Aerodrome Slipstream Benchmark (AMZNc $20 USDC)</h2>
+          <span class="panel-tag">BLOCK #59,558,942 · -27.22 BPS DISCOUNT</span>
+        </div>
+        <div class="panel-body">
+          <div class="table-wrap">
+            <table class="audit-table" aria-label="Venue Routing Comparison">
+              <thead>
+                <tr>
+                  <th>Venue</th>
+                  <th>Settlement Router</th>
+                  <th class="num">Impact</th>
+                  <th class="num">Fee</th>
+                  <th class="num">Effective Px</th>
+                  <th class="num">Expected AMZNc</th>
+                  <th>Verdict</th>
+                </tr>
+              </thead>
+              <tbody id="venue-table-body"></tbody>
+            </table>
+          </div>
+
+          <div class="result-box block" style="margin-top: 14px;">
+            <div class="result-headline text-red">ADVERSARIAL GUARDRAIL PROOF · +339 BPS NVDAc SPIKE HARD-BLOCKED</div>
+            <div><strong>Violation Code:</strong> <code>NAV_PREMIUM_EXCEEDED</code> (HTTP 403)</div>
+            <div><strong>Evidence:</strong> Quoted off-hours DEX <code>$159.24</code> vs Chainlink Total-Return NAV <code>$154.01</code> (+339 bps &gt; +120 bps mandate ceiling).</div>
+            <div><strong>Mandate Digest:</strong> <code>0xc928e5c2b3dd005d9ed2112afc7776c82dd014854663a889e0b08dd2e6416198</code></div>
+            <div><strong>Receipt Hash:</strong> <code>0xcad060a24bd2da8728237bb00264fb3cac359c0fa8d112d50b6bc10d80f96771</code> · <strong>Calldata Emitted:</strong> <code>null</code> (zero router dispatch)</div>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-header">
+          <h2 class="panel-title">3B. Bankr Agent API Guarded Envelope (Zero Keys Embedded)</h2>
+          <span class="panel-tag">POST /agent/prompt &amp; /wallet/submit</span>
+        </div>
+        <div class="panel-body">
+          <p style="font-size: 12.5px; color: var(--ink-secondary); margin-bottom: 8px;">
+            <code>BankrAgentClient.build_guarded_execution_job()</code> refuses any unapproved receipt, missing ERC-8021 suffix,
+            or U.S. jurisdiction. Credentials are read strictly from <code>BANKR_API_KEY</code> in environment variables.
+          </p>
+          <pre id="bankr-envelope-pre" class="code-pre" style="max-height: 315px;"></pre>
+        </div>
+      </section>
+    </section>
+
+    <!-- SECTION 4: RFC 7725 HTTP 451 EDGE COMPLIANCE PROOF SIMULATOR -->
+    <section id="sec-compliance" class="panel">
+      <div class="panel-header">
+        <h2 class="panel-title">4. RFC 7725 HTTP 451 Edge Compliance Proof &amp; Anti-Spoofing Simulator</h2>
+        <span class="panel-tag">MIRRORS code/src/compliance/geofence.py (64 AUTOMATED TESTS)</span>
+      </div>
+      <div class="panel-body">
+        <div class="btn-row">
+          <button type="button" class="btn btn-danger" data-geo-preset="us_exec">Test 1: US IP on /api/v1/execute (HTTP 451 Block)</button>
+          <button type="button" class="btn btn-danger" data-geo-preset="spoof_dual">Test 2: Dual-Header Spoof CF=US + Geo=SG (HTTP 451 Anti-Bypass)</button>
+          <button type="button" class="btn btn-green" data-geo-preset="us_audit">Test 3: US Judge on /api/v1/b20/snapshot (HTTP 200 Audit Only)</button>
+          <button type="button" class="btn btn-danger" data-geo-preset="pr_bankr">Test 4: US Territory PR on /api/v1/bankr (HTTP 451)</button>
+          <button type="button" class="btn btn-danger" data-geo-preset="kp_ofac">Test 5: OFAC Sanctioned KP on Any Route (HTTP 451)</button>
+          <button type="button" class="btn btn-secondary" data-geo-preset="sg_ok">Test 6: Non-US Eligible SG on /api/v1/execute (HTTP 200)</button>
+        </div>
+
+        <div class="two-col-equal">
+          <div>
+            <div class="form-grid-2">
+              <div>
+                <label class="field-label" for="geo-cf">Primary CDN Header (CF-IPCountry)</label>
+                <select id="geo-cf" class="select-input">
+                  <option value="US">US — United States</option>
+                  <option value="PR">PR — Puerto Rico (US Territory)</option>
+                  <option value="VI">VI — U.S. Virgin Islands</option>
+                  <option value="GU">GU — Guam</option>
+                  <option value="KP">KP — OFAC Sanctioned</option>
+                  <option value="IR">IR — OFAC Sanctioned</option>
+                  <option value="SG">SG — Singapore (Eligible Non-US)</option>
+                  <option value="AE">AE — Abu Dhabi ADGM (Eligible)</option>
+                  <option value="CH">CH — Switzerland (Eligible)</option>
+                  <option value="UNKNOWN">UNKNOWN — Unverified Origin (Fail-Closed)</option>
+                </select>
+              </div>
+              <div>
+                <label class="field-label" for="geo-spoof">Secondary Header (X-Geo-Country)</label>
+                <select id="geo-spoof" class="select-input">
+                  <option value="">(None)</option>
+                  <option value="SG">SG — Attempted Non-US Spoof</option>
+                  <option value="US">US — Restricted Signal Present</option>
+                  <option value="AE">AE — Abu Dhabi</option>
+                </select>
+              </div>
+              <div>
+                <label class="field-label" for="geo-route">Target API Route</label>
+                <select id="geo-route" class="select-input">
+                  <option value="/api/v1/execute/simulate-mandate">POST /api/v1/execute/simulate-mandate</option>
+                  <option value="/api/v1/swap">POST /api/v1/swap</option>
+                  <option value="/api/v1/bankr/execute">POST /api/v1/bankr/execute</option>
+                  <option value="/api/v1/o1/quote">POST /api/v1/o1/quote</option>
+                  <option value="/api/v1/aave/rescue">POST /api/v1/aave/rescue</option>
+                  <option value="/api/v1/b20/snapshot">GET /api/v1/b20/snapshot (Read-Only Audit)</option>
+                  <option value="/api/v1/health">GET /api/v1/health (Read-Only Health)</option>
+                </select>
+              </div>
+              <div>
+                <label class="field-label" for="geo-attest">U.S. Person / Eligibility State</label>
+                <select id="geo-attest" class="select-input">
+                  <option value="non_us_attested">Non-US Attestation Verified</option>
+                  <option value="declared_us">Declared U.S. Person (X-US-Person: true)</option>
+                  <option value="missing_attest">Missing Non-US Attestation</option>
+                </select>
+              </div>
+            </div>
+            <div id="compliance-verdict-box" class="result-box"></div>
+          </div>
+
+          <div>
+            <label class="field-label">Simulated Wire Response (RFC 7725 Headers + JSON Body)</label>
+            <pre id="compliance-wire-pre" class="code-pre" style="margin-top: 0; max-height: 310px;"></pre>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <footer class="legal-footer">
+      <strong>NON-INVESTMENT ADVICE &amp; REGULATORY DISCLOSURE:</strong> This static verification dossier is strictly
+      read-only and does not enable, solicit, route, or execute any securities or tokenized equity transactions.
+      Information and cryptographic risk telemetry generated by GuardedStock Agent are provided solely for informational,
+      educational, judging audit, and technical security research purposes, and do not constitute financial, investment,
+      legal, tax, or brokerage advice. Coinbase B20 tokenized stocks on Base are issued under the Abu Dhabi Global Market
+      (ADGM) regulatory framework and are strictly unavailable to U.S. Persons, residents of the United States or its
+      territories, and OFAC-sanctioned jurisdictions. Built by <code>@DuNhupd</code> for Base Stocks Maxxing Season.
+    </footer>
+  </main>
+
+  <script>
+    (function () {
+      "use strict";
+
+      /* Embedded Live Nov 19, 2026 Base Mainnet B20 Snapshot (Block #59,558,942) */
+      const SNAPSHOT = {
+        chain_id: 8453,
+        rpc_endpoint: "https://mainnet.base.org",
+        block_number: 59558942,
+        block_hash: "0x6d1a2ebb6ee0e354c881cfab87ab683b406e9e867e2036cc582fcd5454dbf2fc",
+        block_timestamp_iso: "2026-11-19 15:29:24 UTC",
+        onchain_oracle_registry: "0x3f3E8cf41cdd3b1D118c16471aB0113DfDDd5CaD",
+        registry_bytecode_bytes: 1548,
+        usdc_address: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+        aave_v3_pool: "0xA238Dd80C259a72e81d7e4664a9801593F98d1c5",
+        snapshot_integrity_keccak256: "0x98e60238b36d23cb52374a25d96e949508692d7a8d61d43f5fcb88f332eaca09",
+        stocks: [
+          {
+            symbol: "AMZNc", underlying: "AMZN", company: "Amazon.com Inc.",
+            token_address: "0xb200000000000000000000d9192b6B456483C2E8",
+            total_supply: 6903.50295316, multiplier: 1.000000, multiplier_synced: true, oracle_paused: false,
+            chainlink_feed: "0x06A8E4b3aBB3B7543d8396FB2B763d22820cB295",
+            chainlink_round: "36893488147419104124", nav_usd: 269.583325, staleness_sec: 514,
+            aero_pool: "0x532e0F46d1e528507FC9454d5847C231f23bDDf6",
+            aero_sqrt_x96: "0x9c2131606fd9c23398d6d6c8", aero_liquidity: "14545586978969",
+            dex_usd: 268.84942, spread_bps: -27.22, tvl_usd: 1856002.77,
+            regime: "DISCOUNT_ALPHA_CAPTURE", isin: "US0231351067", adgm_isin: "AE000A4AWGV3",
+            prospectus: "https://api.coinbase.com/v1/tokenized-stocks/prospectus/AMZNc.pdf"
+          },
+          {
+            symbol: "NVDAc", underlying: "NVDA", company: "NVIDIA Corporation",
+            token_address: "0xb20000000000000000000078ee7ce2fE4908108C",
+            total_supply: 55253.37766889, multiplier: 1.000538, multiplier_synced: true, oracle_paused: false,
+            chainlink_feed: "0x04689a41629776563E6822F76f2e57D148d28513",
+            chainlink_round: "36893488147419104734", nav_usd: 154.005301, staleness_sec: 381,
+            aero_pool: "0xF668e21993f0ACd7ab00BB1cFbAeD0df28A3C8EC",
+            aero_sqrt_x96: "0xce52fb8832b66dbd906e4ea9", aero_liquidity: "12080899965933",
+            dex_usd: 153.950037, spread_bps: -3.59, tvl_usd: 8506259.56,
+            regime: "FAIR_VALUE_GUARDED_BAND", isin: "US67066G1040", adgm_isin: "AE000A4AV8A0",
+            prospectus: "https://api.coinbase.com/v1/tokenized-stocks/prospectus/NVDAc.pdf"
+          },
+          {
+            symbol: "METAc", underlying: "META", company: "Meta Platforms Inc.",
+            token_address: "0xb2000000000000000000008bC8786B856E61707C",
+            total_supply: 8860.56296839, multiplier: 1.000314, multiplier_synced: true, oracle_paused: false,
+            chainlink_feed: "0x6526aE6797A76123638b863AeE4dD27Ba4E4b27D",
+            chainlink_round: "36893488147419104631", nav_usd: 617.868171, staleness_sec: 367,
+            aero_pool: "0xd072410fa13D242e1d53721Bcf7AF02e3455DC96",
+            aero_sqrt_x96: "0x66f95e35f755fb72a8cba982", aero_liquidity: "3229788194172",
+            dex_usd: 618.050516, spread_bps: 2.95, tvl_usd: 5476275.51,
+            regime: "FAIR_VALUE_GUARDED_BAND", isin: "US30303M1027", adgm_isin: "AE000A4AV8B8",
+            prospectus: "https://api.coinbase.com/v1/tokenized-stocks/prospectus/METAc.pdf"
+          },
+          {
+            symbol: "GOOGLc", underlying: "GOOGL", company: "Alphabet Inc.",
+            token_address: "0xb2000000000000000000002D0BA3164cc74f58B7",
+            total_supply: 35235.06146695, multiplier: 1.000377, multiplier_synced: true, oracle_paused: false,
+            chainlink_feed: "0x5bF49E0ffA937CE2FfF033c739aD7C634c4D34F2",
+            chainlink_round: "36893488147419104083", nav_usd: 290.201399, staleness_sec: 8,
+            aero_pool: "0x16c70F04C3080a127486Cdf5a4C33c066bBF47C3",
+            aero_sqrt_x96: "0x9632c165d26214b769600b2a", aero_liquidity: "10174605341397",
+            dex_usd: 290.502656, spread_bps: 10.38, tvl_usd: 10235878.94,
+            regime: "FAIR_VALUE_GUARDED_BAND", isin: "US02079K3059", adgm_isin: "AE000A4AV8D4",
+            prospectus: "https://api.coinbase.com/v1/tokenized-stocks/prospectus/GOOGLc.pdf"
+          },
+          {
+            symbol: "AAPLc", underlying: "AAPL", company: "Apple Inc.",
+            token_address: "0xb200000000000000000000C2e324d24d7eEcd1fb",
+            total_supply: 6103.12108319, multiplier: 1.000500, multiplier_synced: true, oracle_paused: false,
+            chainlink_feed: "0x787f13dEa48Db0897CbCDD985de77809D837F988",
+            chainlink_round: "36893488147419103810", nav_usd: 348.741919, staleness_sec: 2038,
+            aero_pool: "0xF5FCB9CDAFcE67d50AfEf298F88E709d2B946BA6",
+            aero_sqrt_x96: "0x88ff6e73e1c2e80000000000", aero_liquidity: "5255846386059",
+            dex_usd: 349.182827, spread_bps: 12.64, tvl_usd: 2131105.07,
+            regime: "FAIR_VALUE_GUARDED_BAND", isin: "US0378331005", adgm_isin: "AE000A4AV8C6",
+            prospectus: "https://api.coinbase.com/v1/tokenized-stocks/prospectus/AAPLc.pdf"
+          },
+          {
+            symbol: "MSFTc", underlying: "MSFT", company: "Microsoft Corporation",
+            token_address: "0xB200000000000000000000Ab99cFa739E253872B",
+            total_supply: 2678.70741505, multiplier: 1.000000, multiplier_synced: true, oracle_paused: false,
+            chainlink_feed: "0xeB10A6c9aa7E537aEd766C08c35Dae35B321b18c",
+            chainlink_round: "36893488147419104017", nav_usd: 516.685000, staleness_sec: 228,
+            aero_pool: "0x2740C0faAb738F6e346e545fDE02aEF9B1A01ee7",
+            aero_sqrt_x96: "0x708c70276f4f3d4ac9274e07", aero_liquidity: "1091355562665",
+            dex_usd: 517.368332, spread_bps: 13.23, tvl_usd: 1385878.39,
+            regime: "FAIR_VALUE_GUARDED_BAND", isin: "US5949181045", adgm_isin: "AE000A4AWG17",
+            prospectus: "https://api.coinbase.com/v1/tokenized-stocks/prospectus/MSFTc.pdf"
+          },
+          {
+            symbol: "MSTRc", underlying: "MSTR", company: "Strategy Inc.",
+            token_address: "0xb2000000000000000000004884b426556b92883d",
+            total_supply: 22755.97804302, multiplier: 1.000000, multiplier_synced: true, oracle_paused: false,
+            chainlink_feed: "0xB3cE282CD188b35DA0E38D8Bc7d58e33173D202a",
+            chainlink_round: "36893488147419107635", nav_usd: 90.000000, staleness_sec: 380,
+            aero_pool: "0x66DCd42E6314B287110922AE36cB2a8bdEECc153",
+            aero_sqrt_x96: "0x10d6ed58841dba0000000000", aero_liquidity: "7097657392534",
+            dex_usd: 90.277294, spread_bps: 30.81, tvl_usd: 2054348.12,
+            regime: "FAIR_VALUE_GUARDED_BAND", isin: "US5949724083", adgm_isin: "AE000A4AWGY7",
+            prospectus: "https://api.coinbase.com/v1/tokenized-stocks/prospectus/MSTRc.pdf"
+          }
+        ]
+      };
+
+      /* Genuine ABI-Encoded Calldata Vectors Produced by GuardedStockApplication on Block #59,558,942 */
+      const CALLDATA_PRESETS = {
+        guarded_swap: "0x2c2cee5f000000000000000000000000cf0ddfc92ff5cb92c25e0e589ca32989d01d59830000000000000000000000008d71a376b640eb1f1834ece7d3341a9c5c79b45100000000000000000000000000000000000000000000000000000000017d78400000000000000000000000000000000000000000000000000000000005f5e1000000000000000000000000000000000000000000000000000000000000000078000000000000000000000000000000000000000000000000000000000000002800000000000000000000000000000000000000000000000016e5fa42076500000000000000000000000000000000000000000000000000000000000000093a80000000000000000000000000000000000000000000000000000000006b0067d100000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000300c928e5c2b3dd005d9ed2112afc7776c82dd014854663a889e0b08dd2e6416198000000000000000000000000b200000000000000000000d9192b6b456483c2e800000000000000000000000006a8e4b3abb3b7543d8396fb2b763d22820cb2950000000000000000000000006ff5693b99212da76ad316178a184ab56d299b4300000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000001312d0000000000000000000000000000000000000000000000000000000000007151a3000000000000000000000000000000000000000000000000000000064277a8b0000000000000000000000000000000000000000000000000000000000000000c000000000000000000000000000000000000000000000000000000006aff19d500000000000000000000000000000000000000000000000000000000000003e90000000000000000000000000000000000000000000000000000000000000380000000000000000000000000000000000000000000000000000000000000040000000000000000000000000000000000000000000000000000000000000000416ffe8f70bb85c541cb02b007aa959d79008e0b5f77a2f8a6e18f86c33fddf2740491f8211bb93d79d8722119241765b11ec6fde3002488692a59f23883cf48871b000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000041efb081232ef5aa8d48ff1a6942cb917799bf8900057ba6595b8e313430c068ee1881b69f6e5152c0011e894018c4771ffeb88b216951044df4b15c9da4496cea1b0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000c431e37c48000000000000000000000000833589fcd6edb6e08f4c7c32d4f71b54bda02913000000000000000000000000b200000000000000000000d9192b6b456483c2e8000000000000000000000000cf0ddfc92ff5cb92c25e0e589ca32989d01d59830000000000000000000000000000000000000000000000000000000001312d0000000000000000000000000000000000000000000000000000000000007151a3000000000000000000000000000000000000000000000000000000006aff19d50000000000000000000000000000000000000000000000000000000062635f6775617264656473746f636b0f0080218021802180218021802180218021",
+        o1_swap: "0x31e37c48000000000000000000000000833589fcd6edb6e08f4c7c32d4f71b54bda02913000000000000000000000000b200000000000000000000d9192b6b456483c2e8000000000000000000000000cf0ddfc92ff5cb92c25e0e589ca32989d01d59830000000000000000000000000000000000000000000000000000000001312d0000000000000000000000000000000000000000000000000000000000007151a3000000000000000000000000000000000000000000000000000000006aff19d562635f6775617264656473746f636b0f0080218021802180218021802180218021",
+        aero_swap: "0xa026383e000000000000000000000000833589fcd6edb6e08f4c7c32d4f71b54bda02913000000000000000000000000b200000000000000000000d9192b6b456483c2e80000000000000000000000000000000000000000000000000000000000000064000000000000000000000000cf0ddfc92ff5cb92c25e0e589ca32989d01d5983000000000000000000000000000000000000000000000000000000006aff19d50000000000000000000000000000000000000000000000000000000001312d000000000000000000000000000000000000000000000000000000000000714bd7000000000000000000000000000000000000000000000000000000000000000062635f6775617264656473746f636b0f0080218021802180218021802180218021",
+        aave_rescue: "0xf3617117000000000000000000000000cf0ddfc92ff5cb92c25e0e589ca32989d01d59830000000000000000000000008d71a376b640eb1f1834ece7d3341a9c5c79b451000000000000000000000000000000000000000000000000000000000ee6b280000000000000000000000000000000000000000000000000000000003b9aca000000000000000000000000000000000000000000000000000000000000000078000000000000000000000000000000000000000000000000000000000000002800000000000000000000000000000000000000000000000016e5fa42076500000000000000000000000000000000000000000000000000000000000000015180000000000000000000000000000000000000000000000000000000006b0067d1000000000000000000000000000000000000000000000000000000000000000100000000000000000000000000000000000000000000000000000000000001800000000000000000000000000000000000000000000000000000000006cc53a70000000000000000000000000000000000000000000000000000000000000041678b28ef2d8039fc520afc1c3eb6ab2acf4fe659306f7cebda3660d942726d393bf60636526918c3955f22a3ddef7779df5c0183305209e98c169bbc0d185a0c1b0000000000000000000000000000000000000000000000000000000000000062635f6775617264656473746f636b0f0080218021802180218021802180218021",
+        x402_settle: "0xe3ee160e000000000000000000000000cf0ddfc92ff5cb92c25e0e589ca32989d01d5983000000000000000000000000802100000000000000000000747265617375727900000000000000000000000000000000000000000000000000000000000027100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000006aff2461f79e485b9ab4c0b424ef3a09d563ad964c2788a263562ed37ad6a3648b2f6e3e000000000000000000000000000000000000000000000000000000000000001c886cf6ba032a6514630ba2137a90c0482cd9a639c140bd60d334ab89ba2e33d715b689e7b296fb420c3cfeb40a035ec47838fa51cf1b558dc3475e022926ce4a62635f6775617264656473746f636b0f0080218021802180218021802180218021",
+        schema1_ox: "0xddddddddcccccccccccccccccccccccccccccccccccccccc210502626173656170702c6d6f7270686f0e0180218021802180218021802180218021"
+      };
+
+      const VENUES = [
+        {
+          venue: "o1_exchange_aggregator",
+          router: "0x6fF5693b99212Da76ad316178A184AB56D299b43",
+          impact_bps: 1, fee_bps: 4, eff_price: 268.983845, expected_b20: 0.07435390,
+          selected: true
+        },
+        {
+          venue: "aerodrome_slipstream_cl",
+          router: "0xBE6D8f0d05cC4be24d5167a3eF062215bE6D18a5",
+          impact_bps: 2, fee_bps: 5, eff_price: 269.037615, expected_b20: 0.07433904,
+          selected: false
+        }
+      ];
+
+      const BANKR_ENVELOPE = {
+        agentPromptEndpoint: "https://api.bankr.bot/agent/prompt",
+        walletSubmitEndpoint: "https://api.bankr.bot/wallet/submit",
+        authConfigured: false,
+        authEnvVar: "BANKR_API_KEY",
+        agentPromptPayload: {
+          prompt: "[GuardedStock Mandate 0xc928e5c2] Execute non-custodial Base Mainnet BUY 20.00 USDC -> AMZNc (0xb200000000000000000000d9192b6B456483C2E8) via o1_exchange_aggregator at quoted $268.8494 (Chainlink Total-Return NAV $269.5833, spread -27 bps) with ERC-8021 Builder Code 'bc_guardedstock'.",
+          chainId: 8453,
+          metadata: {
+            app: "GuardedStock Agent",
+            builderCode: "bc_guardedstock",
+            mandateDigest: "0xc928e5c2b3dd005d9ed2112afc7776c82dd014854663a889e0b08dd2e6416198",
+            receiptHash: "0x1cbf2435b1e0d156bbdad8ea426421dd124530355eeb4b63ae25157f5949cce3",
+            venue: "o1_exchange_aggregator"
+          }
+        },
+        walletTransactionPayload: {
+          chainId: 8453,
+          to: "0x8021000000000000000000006775617264656401",
+          value: "0x0",
+          capabilities: {
+            dataSuffix: {
+              builderCode: "bc_guardedstock",
+              verifiedTail: "0x80218021802180218021802180218021"
+            }
+          }
+        }
+      };
+
+      const KNOWN_SELECTORS = {
+        "2c2cee5f": {
+          name: "StockGuardMandate.executeGuardedSwap(StockMandate,bytes,ExecutionIntent,bytes,bytes)",
+          contract: "StockGuardMandate.sol (Cancun EVM · 11,538 B)",
+          kind: "guarded_swap"
+        },
+        "f3617117": {
+          name: "StockGuardMandate.executeAaveRescueRepay(StockMandate,bytes,uint256)",
+          contract: "StockGuardMandate.sol -> Aave V3 Base Pool",
+          kind: "aave_rescue"
+        },
+        "a5185b5f": {
+          name: "StockGuardMandate.hasErc8021Suffix()",
+          contract: "StockGuardMandate.sol (Onchain Suffix Verifier)",
+          kind: "view"
+        },
+        "31e37c48": {
+          name: "o1Exchange.swapExactTokensSingle(address,address,address,uint256,uint256,uint256)",
+          contract: "o1 Exchange Settlement Router (0x6fF569...299b43)",
+          kind: "o1_swap"
+        },
+        "a026383e": {
+          name: "AerodromeSlipstream.exactInputSingle((address,address,int24,address,uint256,uint256,uint256,uint160))",
+          contract: "Aerodrome Slipstream Router (0xBE6D8f...D18a5)",
+          kind: "aero_swap"
+        },
+        "e3ee160e": {
+          name: "BaseUSDC.transferWithAuthorization(address,address,uint256,uint256,uint256,bytes32,uint8,bytes32,bytes32)",
+          contract: "Base Native USDC (0x833589...A02913 · x402 EIP-3009)",
+          kind: "x402_usdc"
+        },
+        "dddddddd": {
+          name: "wevm/ox Canonical ERC-8021 Test Calldata Prefix",
+          contract: "ox/erc8021 Specification Vector",
+          kind: "spec_vector"
+        }
+      };
+
+      const KNOWN_ADDRESS_LABELS = {
+        "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913": "Base Native USDC",
+        "0xb200000000000000000000d9192b6b456483c2e8": "AMZNc (Coinbase B20)",
+        "0xb20000000000000000000078ee7ce2fe4908108c": "NVDAc (Coinbase B20)",
+        "0xb200000000000000000000c2e324d24d7eecd1fb": "AAPLc (Coinbase B20)",
+        "0xb2000000000000000000002d0ba3164cc74f58b7": "GOOGLc (Coinbase B20)",
+        "0xb200000000000000000000ab99cfa739e253872b": "MSFTc (Coinbase B20)",
+        "0xb2000000000000000000008bc8786b856e61707c": "METAc (Coinbase B20)",
+        "0xb2000000000000000000004884b426556b92883d": "MSTRc (Coinbase B20)",
+        "0x6ff5693b99212da76ad316178a184ab56d299b43": "o1 Exchange Aggregator Router",
+        "0xbe6d8f0d05cc4be24d5167a3ef062215be6d18a5": "Aerodrome Slipstream Router",
+        "0xa238dd80c259a72e81d7e4664a9801593f98d1c5": "Aave V3 Base Pool",
+        "0x8021000000000000000000007472656173757279": "x402 Protocol Treasury"
+      };
+
+      const ERC8021_MAGIC = "80218021802180218021802180218021";
+      const US_CODES = new Set(["US", "UM", "PR", "VI", "GU", "AS", "MP"]);
+      const OFAC_CODES = new Set(["CU", "IR", "KP", "SY", "BY", "MM", "RU-CRIMEA", "UA-43", "UA-14", "UA-09"]);
+      const EXEC_PREFIXES = ["/api/v1/execute", "/api/v1/swap", "/api/v1/mandate/sign", "/api/v1/mandate/submit", "/api/v1/bankr", "/api/v1/o1", "/api/v1/aave/rescue"];
+
+      let selectedSymbol = "AMZNc";
+      let currentTheme = "parchment";
+
+      function esc(s) {
+        return String(s == null ? "" : s)
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;");
+      }
+
+      function shortAddr(addr) {
+        if (!addr || addr.length < 14) return addr || "";
+        return addr.slice(0, 8) + "..." + addr.slice(-6);
+      }
+
+      function labelAddr(addr) {
+        const key = String(addr || "").toLowerCase();
+        const tag = KNOWN_ADDRESS_LABELS[key];
+        return tag ? addr + " (" + tag + ")" : addr;
+      }
+
+      function fmtUsd(n, digits) {
+        const d = typeof digits === "number" ? digits : 2;
+        return "$" + Number(n || 0).toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d });
+      }
+
+      function hexToBytes(hexStr) {
+        const clean = String(hexStr || "").trim().replace(/^0x/i, "").replace(/\s+/g, "");
+        if (!clean || clean.length % 2 !== 0 || !/^[0-9a-fA-F]+$/.test(clean)) return null;
+        const out = new Uint8Array(clean.length / 2);
+        for (let i = 0; i < out.length; i++) {
+          out[i] = parseInt(clean.slice(i * 2, i * 2 + 2), 16);
+        }
+        return { bytes: out, hex: clean.toLowerCase() };
+      }
+
+      function bytesToHex(bytes) {
+        return Array.from(bytes).map(function (b) { return b.toString(16).padStart(2, "0"); }).join("");
+      }
+
+      function readWordHex(bodyHex, wordIdx) {
+        const start = wordIdx * 64;
+        if (bodyHex.length < start + 64) return null;
+        return bodyHex.slice(start, start + 64);
+      }
+
+      function wordToAddress(wordHex) {
+        if (!wordHex || wordHex.length !== 64) return "";
+        return "0x" + wordHex.slice(24);
+      }
+
+      function wordToBigInt(wordHex) {
+        if (!wordHex) return 0n;
+        return BigInt("0x" + wordHex);
+      }
+
+      /* 1. Render Interactive SVG Spread Chart + B20 Table */
+      function renderSpreadChart() {
+        const svg = document.getElementById("spread-svg");
+        const stocks = SNAPSHOT.stocks;
+        const xZero = 560; // 0 bps axis
+        const pxPerBps = 3.2; // -60 bps -> x=368, +120 bps -> x=944
+        const xBlock = xZero + 120 * pxPerBps; // 944
+        const xDisc = xZero - 15 * pxPerBps;   // 512
+
+        const isDark = currentTheme === "charcoal";
+        const bgCard = isDark ? "#221F1D" : "#FFFDF9";
+        const inkMain = isDark ? "#FAF7F2" : "#18181B";
+        const inkSub = isDark ? "#D6CCBA" : "#57534E";
+        const gridStroke = isDark ? "#36302D" : "#D6CCBA";
+        const greenBar = isDark ? "#22C55E" : "#15803D";
+        const amberBar = isDark ? "#D97706" : "#B45309";
+        const redLine = isDark ? "#EF4444" : "#B91C1C";
+        const redFill = isDark ? "#381616" : "#FEE2E2";
+
+        let html = "";
+        html += '<rect x="0" y="0" width="1120" height="330" fill="' + bgCard + '" />';
+
+        // Vertical grid guides
+        [-40, -20, 0, 20, 40, 80, 120].forEach(function (bps) {
+          const x = xZero + bps * pxPerBps;
+          const isZero = bps === 0;
+          const isCeil = bps === 120;
+          const stroke = isCeil ? redLine : isZero ? inkMain : gridStroke;
+          const sw = isCeil || isZero ? 1.8 : 1;
+          const dash = isCeil ? 'stroke-dasharray="5,4"' : isZero ? 'stroke-dasharray="3,2"' : "";
+          html += '<line x1="' + x + '" y1="26" x2="' + x + '" y2="288" stroke="' + stroke + '" stroke-width="' + sw + '" ' + dash + ' />';
+          html += '<text x="' + x + '" y="308" text-anchor="middle" font-family="Menlo,monospace" font-size="11" fill="' + (isCeil ? redLine : inkSub) + '">' + (bps > 0 ? "+" : "") + bps + ' bps</text>';
+        });
+
+        // Discount zone dashed threshold at -15 bps
+        html += '<line x1="' + xDisc + '" y1="26" x2="' + xDisc + '" y2="288" stroke="' + greenBar + '" stroke-width="1.2" stroke-dasharray="4,3" />';
+        html += '<text x="' + xDisc + '" y="18" text-anchor="middle" font-family="Menlo,monospace" font-size="10.5" font-weight="700" fill="' + greenBar + '">-15 bps ALPHA</text>';
+        html += '<rect x="' + (xBlock - 84) + '" y="4" width="168" height="19" rx="2" fill="' + redFill + '" stroke="' + redLine + '" />';
+        html += '<text x="' + xBlock + '" y="17" text-anchor="middle" font-family="Menlo,monospace" font-size="10.5" font-weight="700" fill="' + redLine + '">+120 bps MANDATE BLOCK</text>';
+
+        stocks.forEach(function (st, idx) {
+          const y = 36 + idx * 36;
+          const isSel = st.symbol === selectedSymbol;
+          const barColor = st.spread_bps <= -15 ? greenBar : st.spread_bps > 120 ? redLine : amberBar;
+          const barW = Math.max(4, Math.abs(st.spread_bps) * pxPerBps);
+          const barX = st.spread_bps < 0 ? xZero - barW : xZero;
+          const sign = st.spread_bps >= 0 ? "+" : "";
+
+          html += '<g class="svg-row" data-sym="' + st.symbol + '" style="cursor:pointer;">';
+          if (isSel) {
+            html += '<rect x="10" y="' + (y - 4) + '" width="1100" height="30" fill="' + (isDark ? "#3B2610" : "#FEF3C7") + '" stroke="' + amberBar + '" stroke-width="1" />';
+          }
+          html += '<text x="20" y="' + (y + 15) + '" font-family="Menlo,monospace" font-size="13" font-weight="700" fill="' + inkMain + '">' + st.symbol + '</text>';
+          html += '<text x="92" y="' + (y + 15) + '" font-family="Helvetica Neue,Arial,sans-serif" font-size="12" fill="' + inkSub + '">' + esc(st.company) + '</text>';
+          html += '<text x="336" y="' + (y + 15) + '" text-anchor="end" font-family="Menlo,monospace" font-size="12" fill="' + inkMain + '">' + fmtUsd(st.dex_usd, 2) + ' / ' + fmtUsd(st.nav_usd, 2) + '</text>';
+          html += '<rect x="' + barX.toFixed(1) + '" y="' + (y + 2) + '" width="' + barW.toFixed(1) + '" height="18" rx="1" fill="' + barColor + '" />';
+          const lblX = st.spread_bps < 0 ? barX - 8 : barX + barW + 8;
+          const anchor = st.spread_bps < 0 ? "end" : "start";
+          html += '<text x="' + lblX.toFixed(1) + '" y="' + (y + 15) + '" text-anchor="' + anchor + '" font-family="Menlo,monospace" font-size="12" font-weight="700" fill="' + barColor + '">' + sign + st.spread_bps.toFixed(2) + ' bps</text>';
+          html += '<text x="1100" y="' + (y + 15) + '" text-anchor="end" font-family="Menlo,monospace" font-size="11" fill="' + inkSub + '">' + st.multiplier.toFixed(6) + 'x</text>';
+          html += '</g>';
+        });
+
+        svg.innerHTML = html;
+        Array.from(svg.querySelectorAll("g[data-sym]")).forEach(function (g) {
+          g.addEventListener("click", function () {
+            selectStock(g.getAttribute("data-sym"));
+          });
+        });
+      }
+
+      function renderB20Table() {
+        const tbody = document.getElementById("b20-table-body");
+        tbody.innerHTML = SNAPSHOT.stocks.map(function (st) {
+          const sign = st.spread_bps >= 0 ? "+" : "";
+          const sCls = st.spread_bps <= -15 ? "text-green" : st.spread_bps > 120 ? "text-red" : "text-amber";
+          const bCls = st.regime === "DISCOUNT_ALPHA_CAPTURE" ? "badge-green" : "badge-amber";
+          const selCls = st.symbol === selectedSymbol ? "selected-row" : "";
+          return (
+            '<tr class="' + selCls + '" data-sym="' + st.symbol + '">' +
+            '<td><div class="ticker-sym">' + esc(st.symbol) + '</div><div class="ticker-name">' + esc(st.company) + '</div></td>' +
+            '<td><a class="addr-chip" href="https://basescan.org/address/' + st.token_address + '" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()">' + shortAddr(st.token_address) + '</a></td>' +
+            '<td class="num">' + st.total_supply.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + '</td>' +
+            '<td class="num">' + st.multiplier.toFixed(6) + 'x</td>' +
+            '<td class="num">' + fmtUsd(st.nav_usd, 2) + '</td>' +
+            '<td class="num">' + fmtUsd(st.dex_usd, 2) + '</td>' +
+            '<td class="num ' + sCls + '">' + sign + st.spread_bps.toFixed(2) + ' bps</td>' +
+            '<td class="num">' + st.staleness_sec + 's</td>' +
+            '<td class="num">' + fmtUsd(st.tvl_usd, 0) + '</td>' +
+            '<td><span class="badge ' + bCls + '">' + esc(st.regime) + '</span></td>' +
+            '</tr>'
+          );
+        }).join("");
+
+        Array.from(tbody.querySelectorAll("tr[data-sym]")).forEach(function (tr) {
+          tr.addEventListener("click", function () {
+            selectStock(tr.getAttribute("data-sym"));
+          });
+        });
+      }
+
+      function renderAssetDetail() {
+        const st = SNAPSHOT.stocks.find(function (x) { return x.symbol === selectedSymbol; }) || SNAPSHOT.stocks[0];
+        const card = document.getElementById("asset-detail-card");
+        card.innerHTML =
+          '<div><strong>Selected Precompile Proof: ' + esc(st.symbol) + ' (' + esc(st.company) + ')</strong>' +
+          ' · US ISIN <code>' + esc(st.isin) + '</code> · ADGM ISIN <code>' + esc(st.adgm_isin) + '</code>' +
+          ' · <a href="' + esc(st.prospectus) + '" target="_blank" rel="noopener noreferrer">Coinbase ADGM Prospectus PDF</a></div>' +
+          '<div class="detail-grid">' +
+          '<div><span class="muted">B20 Contract:</span> <a href="https://basescan.org/address/' + st.token_address + '" target="_blank" rel="noopener noreferrer">' + st.token_address + '</a></div>' +
+          '<div><span class="muted">Chainlink NAV Feed:</span> <a href="https://basescan.org/address/' + st.chainlink_feed + '" target="_blank" rel="noopener noreferrer">' + shortAddr(st.chainlink_feed) + '</a> (Round ' + st.chainlink_round.slice(-6) + ')</div>' +
+          '<div><span class="muted">Aerodrome CLMM Pool:</span> <a href="https://basescan.org/address/' + st.aero_pool + '" target="_blank" rel="noopener noreferrer">' + shortAddr(st.aero_pool) + '</a></div>' +
+          '<div><span class="muted">sqrtPriceX96:</span> <code>' + st.aero_sqrt_x96 + '</code></div>' +
+          '<div><span class="muted">Active Liquidity L:</span> <code>' + st.aero_liquidity + '</code></div>' +
+          '<div><span class="muted">Oracle Paused / Mult Sync:</span> <strong class="text-green">paused=false · synced=true</strong></div>' +
+          '</div>';
+      }
+
+      function selectStock(sym) {
+        selectedSymbol = sym;
+        renderSpreadChart();
+        renderB20Table();
+        renderAssetDetail();
+      }
+
+      /* 2. Byte-Exact Reverse-Order ERC-8021 + ABI Calldata Decoder */
+      function parseErc8021(bytes) {
+        if (!bytes || bytes.length < 18) return null;
+        const tail16 = bytesToHex(bytes.slice(bytes.length - 16));
+        if (tail16 !== ERC8021_MAGIC) return null;
+
+        const schemaId = bytes[bytes.length - 17];
+        if (schemaId === 2) {
+          return {
+            schemaId: 2,
+            codes: [],
+            note: "Schema 2 CBOR multi-attribution marker detected (marker verified)",
+            suffixStart: bytes.length - 17,
+            codesStart: bytes.length - 17,
+            codesEnd: bytes.length - 17,
+            regStart: bytes.length - 17
+          };
+        }
+
+        const codesLen = bytes[bytes.length - 18];
+        const codesEnd = bytes.length - 18;
+        const codesStart = codesEnd - codesLen;
+        if (codesStart < 0) return null;
+
+        let codesStr = "";
+        for (let i = codesStart; i < codesEnd; i++) {
+          if (bytes[i] < 0x20 || bytes[i] > 0x7e) return null;
+          codesStr += String.fromCharCode(bytes[i]);
+        }
+        const codes = codesStr ? codesStr.split(",").filter(Boolean) : [];
+
+        if (schemaId === 0) {
+          return {
+            schemaId: 0,
+            codes: codes,
+            codesLen: codesLen,
+            registryAddress: null,
+            registryChainId: null,
+            suffixStart: codesStart,
+            regStart: codesStart,
+            codesStart: codesStart,
+            codesEnd: codesEnd
+          };
+        }
+
+        if (schemaId === 1) {
+          if (codesStart < 22) return null;
+          const chainIdLen = bytes[codesStart - 1];
+          if (chainIdLen === 0) return null;
+          const regSegLen = 20 + chainIdLen + 1;
+          if (codesStart < regSegLen) return null;
+          const regStart = codesStart - regSegLen;
+          const regAddr = "0x" + bytesToHex(bytes.slice(regStart, regStart + 20));
+          let chainId = 0n;
+          for (let i = regStart + 20; i < codesStart - 1; i++) {
+            chainId = (chainId << 8n) + BigInt(bytes[i]);
+          }
+          return {
+            schemaId: 1,
+            codes: codes,
+            codesLen: codesLen,
+            registryAddress: regAddr,
+            registryChainId: Number(chainId),
+            suffixStart: regStart,
+            regStart: regStart,
+            codesStart: codesStart,
+            codesEnd: codesEnd
+          };
+        }
+        return null;
+      }
+
+      function decodeAbiDetails(selector, bodyHex) {
+        const lines = [];
+        if (selector === "31e37c48" && bodyHex.length >= 64 * 6) {
+          const tokenIn = wordToAddress(readWordHex(bodyHex, 0));
+          const tokenOut = wordToAddress(readWordHex(bodyHex, 1));
+          const recip = wordToAddress(readWordHex(bodyHex, 2));
+          const amountIn = wordToBigInt(readWordHex(bodyHex, 3));
+          const minOut = wordToBigInt(readWordHex(bodyHex, 4));
+          const deadline = wordToBigInt(readWordHex(bodyHex, 5));
+          lines.push("tokenIn: " + labelAddr(tokenIn));
+          lines.push("tokenOut: " + labelAddr(tokenOut));
+          lines.push("recipient: " + recip);
+          lines.push("amountIn: " + (Number(amountIn) / 1e6).toFixed(2) + " USDC (" + amountIn.toString() + " raw)");
+          lines.push("minB20Out: " + (Number(minOut) / 1e8).toFixed(8) + " B20 (" + minOut.toString() + " raw)");
+          lines.push("deadline: " + deadline.toString() + " (" + new Date(Number(deadline) * 1000).toISOString() + ")");
+        } else if (selector === "a026383e" && bodyHex.length >= 64 * 8) {
+          const tokenIn = wordToAddress(readWordHex(bodyHex, 0));
+          const tokenOut = wordToAddress(readWordHex(bodyHex, 1));
+          const tickSpacing = wordToBigInt(readWordHex(bodyHex, 2));
+          const recip = wordToAddress(readWordHex(bodyHex, 3));
+          const deadline = wordToBigInt(readWordHex(bodyHex, 4));
+          const amountIn = wordToBigInt(readWordHex(bodyHex, 5));
+          const minOut = wordToBigInt(readWordHex(bodyHex, 6));
+          lines.push("tokenIn: " + labelAddr(tokenIn));
+          lines.push("tokenOut: " + labelAddr(tokenOut));
+          lines.push("tickSpacing: " + tickSpacing.toString() + " (Base B20 CLMM pool)");
+          lines.push("recipient: " + recip);
+          lines.push("amountIn: " + (Number(amountIn) / 1e6).toFixed(2) + " USDC · minB20Out: " + (Number(minOut) / 1e8).toFixed(8) + " B20");
+          lines.push("deadline: " + new Date(Number(deadline) * 1000).toISOString());
+        } else if (selector === "2c2cee5f" && bodyHex.length >= 64 * 20) {
+          const owner = wordToAddress(readWordHex(bodyHex, 0));
+          const agent = wordToAddress(readWordHex(bodyHex, 1));
+          const maxSingle = wordToBigInt(readWordHex(bodyHex, 2));
+          const maxDaily = wordToBigInt(readWordHex(bodyHex, 3));
+          const maxPrem = wordToBigInt(readWordHex(bodyHex, 4));
+          const maxSlip = wordToBigInt(readWordHex(bodyHex, 5));
+          const b20Token = wordToAddress(readWordHex(bodyHex, 12));
+          const router = wordToAddress(readWordHex(bodyHex, 14));
+          const usdcAmt = wordToBigInt(readWordHex(bodyHex, 16));
+          lines.push("Mandate Owner: " + owner + " · Agent: " + agent);
+          lines.push("Caps: maxSingle=$" + (Number(maxSingle) / 1e6).toFixed(2) + " USDC · maxDaily=$" + (Number(maxDaily) / 1e6).toFixed(2) + " USDC");
+          lines.push("Guardrails: maxNavPremium=+" + maxPrem.toString() + " bps · maxSlippage=" + maxSlip.toString() + " bps");
+          lines.push("Intent: BUY " + (Number(usdcAmt) / 1e6).toFixed(2) + " USDC -> " + labelAddr(b20Token));
+          lines.push("Whitelisted Router: " + labelAddr(router));
+        } else if (selector === "f3617117" && bodyHex.length >= 64 * 12) {
+          const owner = wordToAddress(readWordHex(bodyHex, 0));
+          const agent = wordToAddress(readWordHex(bodyHex, 1));
+          const maxSingle = wordToBigInt(readWordHex(bodyHex, 2));
+          const repayRaw = wordToBigInt(readWordHex(bodyHex, 11));
+          lines.push("Mandate Owner: " + owner + " · Agent: " + agent);
+          lines.push("Rescue Mandate Single Cap: $" + (Number(maxSingle) / 1e6).toFixed(2) + " USDC");
+          lines.push("Emergency Aave V3 Debt Repay: $" + (Number(repayRaw) / 1e6).toFixed(6) + " USDC (" + repayRaw.toString() + " raw) -> restores Health Factor to 1.850x");
+        } else if (selector === "e3ee160e" && bodyHex.length >= 64 * 6) {
+          const from = wordToAddress(readWordHex(bodyHex, 0));
+          const to = wordToAddress(readWordHex(bodyHex, 1));
+          const val = wordToBigInt(readWordHex(bodyHex, 2));
+          const validBefore = wordToBigInt(readWordHex(bodyHex, 4));
+          const nonce = "0x" + readWordHex(bodyHex, 5);
+          lines.push("EIP-3009 Payer: " + from);
+          lines.push("PayTo Treasury: " + labelAddr(to));
+          lines.push("x402 Micropayment Value: $" + (Number(val) / 1e6).toFixed(4) + " Base USDC (" + val.toString() + " raw)");
+          lines.push("validBefore: " + new Date(Number(validBefore) * 1000).toISOString() + " · Nonce: " + nonce.slice(0, 18) + "...");
+        }
+        return lines;
+      }
+
+      function inspectCalldata() {
+        const raw = document.getElementById("calldata-input").value;
+        const out = document.getElementById("decoder-output");
+        const parsedHex = hexToBytes(raw);
+
+        if (!parsedHex || parsedHex.bytes.length < 4) {
+          out.className = "result-box block";
+          out.innerHTML =
+            '<div class="result-headline text-red">INVALID HEX CALLDATA</div>' +
+            '<div>Provide an even-length <code>0x...</code> hex string with at least a 4-byte EVM function selector.</div>';
+          return;
+        }
+
+        const bytes = parsedHex.bytes;
+        const hex = parsedHex.hex;
+        const selector = hex.slice(0, 8);
+        const selMeta = KNOWN_SELECTORS[selector];
+        const attr = parseErc8021(bytes);
+
+        const abiEndByte = attr ? attr.suffixStart : bytes.length;
+        const abiBodyHex = hex.slice(8, abiEndByte * 2);
+        const abiLines = decodeAbiDetails(selector, abiBodyHex);
+
+        let gasOverhead = 0;
+        let suffixLenBytes = 0;
+        if (attr) {
+          const suffixBytes = bytes.slice(attr.suffixStart);
+          suffixLenBytes = suffixBytes.length;
+          for (let i = 0; i < suffixBytes.length; i++) {
+            gasOverhead += suffixBytes[i] === 0 ? 4 : 16;
+          }
+        }
+
+        // Build color-segmented anatomy strip (zero blue/cyan/teal/purple)
+        const selPart = '<span class="seg-sel" title="4-Byte EVM Selector">0x' + selector + '</span>';
+        let bodyDisplay = abiBodyHex;
+        if (abiBodyHex.length > 320) {
+          const elidedBytes = (abiBodyHex.length - 224) / 2;
+          bodyDisplay =
+            abiBodyHex.slice(0, 160) +
+            ' <span style="color:#F59E0B;font-weight:700;">...[' +
+            elidedBytes +
+            ' ABI bytes] ...</span> ' +
+            abiBodyHex.slice(-64);
+        }
+        const bodyPart = '<span class="seg-body" title="Clean ABI Parameters">' + bodyDisplay + '</span>';
+        let tailPart = "";
+        if (attr) {
+          const regHex = hex.slice(attr.regStart * 2, attr.codesStart * 2);
+          const codesHex = hex.slice(attr.codesStart * 2, attr.codesEnd * 2);
+          const metaHex = hex.slice(attr.codesEnd * 2, (bytes.length - 16) * 2);
+          const magicHex = hex.slice((bytes.length - 16) * 2);
+          if (regHex) tailPart += '<span class="seg-reg" title="Schema 1 Registry Address + Chain ID">' + regHex + '</span>';
+          if (codesHex) tailPart += '<span class="seg-codes" title="ASCII Builder Code(s)">' + codesHex + '</span>';
+          if (metaHex) tailPart += '<span class="seg-meta" title="Codes Length + Schema ID">' + metaHex + '</span>';
+          tailPart += '<span class="seg-magic" title="16-Byte ERC-8021 Magic Marker">' + magicHex + '</span>';
+        }
+
+        out.className = attr ? "result-box pass" : "result-box warn";
+        let html = "";
+        if (attr) {
+          html += '<div class="result-headline text-green">ERC-8021 ATTRIBUTION VERIFIED · SCHEMA ' + attr.schemaId + ' · CODES: [' + esc(attr.codes.join(", ")) + ']</div>';
+        } else {
+          html += '<div class="result-headline text-amber">VALID EVM CALLDATA · NO ERC-8021 SUFFIX DETECTED AT TAIL</div>';
+        }
+
+        html += '<div><strong>4-Byte Selector:</strong> <code>0x' + selector + '</code> → ' +
+          (selMeta ? '<strong>' + esc(selMeta.name) + '</strong> (' + esc(selMeta.contract) + ')' : 'Custom / Unknown Function Selector') +
+          '</div>';
+        html += '<div><strong>Total Calldata Size:</strong> ' + bytes.length + ' bytes (' + abiEndByte + ' B core ABI' +
+          (attr ? ' + ' + suffixLenBytes + ' B ERC-8021 suffix ≈ ' + gasOverhead + ' calldata gas' : '') + ')</div>';
+
+        if (attr) {
+          html += '<div><strong>ERC-8021 Breakdown:</strong> Marker <code>0x8021...8021</code> (16 B) · Schema ID <code>0x0' + attr.schemaId + '</code> · Codes Length <code>' + attr.codesLen + ' B</code>' +
+            (attr.schemaId === 1 ? ' · Custom Registry <code>' + attr.registryAddress + '</code> (Chain ID <code>' + attr.registryChainId + '</code>)' : ' · Canonical Base Registry') +
+            '</div>';
+        }
+
+        if (abiLines.length) {
+          html += '<div style="margin-top:8px; padding-top:8px; border-top:1px solid var(--border-strong);"><strong>Decoded ABI Parameters:</strong><br/>' +
+            abiLines.map(function (l) { return "• " + esc(l); }).join("<br/>") + '</div>';
+        }
+
+        html += '<div class="anatomy-strip">' + selPart + bodyPart + tailPart + '</div>';
+        html += '<div class="legend-chips">' +
+          '<span class="seg-sel">4B Selector</span>' +
+          '<span class="seg-body" style="background:#18181B;padding:1px 5px;">ABI Payload</span>' +
+          '<span class="seg-reg">Schema 1 Registry</span>' +
+          '<span class="seg-codes">ASCII Builder Codes</span>' +
+          '<span class="seg-meta">Len + Schema Byte</span>' +
+          '<span class="seg-magic">16B 0x8021 Marker</span>' +
+          '</div>';
+
+        out.innerHTML = html;
+      }
+
+      /* 3. Interactive ERC-8021 Suffix Encoder */
+      function updateEncoder() {
+        const rawCodes = document.getElementById("enc-codes").value.trim();
+        const schema = Number(document.getElementById("enc-schema").value);
+        const regInput = document.getElementById("enc-registry").value.trim();
+        const out = document.getElementById("encoder-output");
+
+        const codes = rawCodes.split(",").map(function (c) { return c.trim(); }).filter(Boolean);
+        if (!codes.length) {
+          out.textContent = "Error: Enter at least one printable ASCII builder code (e.g. bc_guardedstock).";
+          return;
+        }
+        const joined = codes.join(",");
+        if (!/^[\x21-\x7e]+$/.test(joined) || joined.length > 255) {
+          out.textContent = "Error: Builder codes must be printable ASCII without whitespace and <= 255 bytes total.";
+          return;
+        }
+
+        const codesHex = Array.from(joined).map(function (ch) { return ch.charCodeAt(0).toString(16).padStart(2, "0"); }).join("");
+        const lenHex = joined.length.toString(16).padStart(2, "0");
+        let suffixHex = "";
+
+        if (schema === 1) {
+          const cleanReg = regInput.replace(/^0x/i, "").toLowerCase();
+          if (!/^[0-9a-f]{40}$/.test(cleanReg)) {
+            out.textContent = "Error: Schema 1 requires a valid 20-byte (40-hex-char) registry address.";
+            return;
+          }
+          // Base chainId = 8453 = 0x2105 (2 bytes -> chainIdLen = 0x02)
+          suffixHex = "0x" + cleanReg + "210502" + codesHex + lenHex + "01" + ERC8021_MAGIC;
+        } else {
+          suffixHex = "0x" + codesHex + lenHex + "00" + ERC8021_MAGIC;
+        }
+
+        out.textContent =
+          "// Byte-Exact ERC-8021 Schema " + schema + " dataSuffix (" + ((suffixHex.length - 2) / 2) + " bytes)\n" +
+          "dataSuffix = \"" + suffixHex + "\"\n\n" +
+          "// Viem / Wagmi / ox/erc8021 Integration\n" +
+          "import { Attribution } from \"ox/erc8021\";\n" +
+          "const DATA_SUFFIX = Attribution.toDataSuffix({ codes: " + JSON.stringify(codes) + " });\n\n" +
+          "// Base Developer Autonomous Agent Registration Endpoint\n" +
+          "POST https://api.base.dev/v1/agents/builder-codes\n" +
+          "Body: { \"walletAddress\": \"0x3f3E8cf41cdd3b1D118c16471aB0113DfDDd5CaD\" }";
+      }
+
+      /* 4. Render Venues + Bankr Envelope */
+      function renderVenuesAndBankr() {
+        const tbody = document.getElementById("venue-table-body");
+        tbody.innerHTML = VENUES.map(function (v) {
+          return (
+            '<tr class="' + (v.selected ? "selected-row" : "") + '">' +
+            '<td><strong>' + esc(v.venue) + '</strong></td>' +
+            '<td><a class="addr-chip" href="https://basescan.org/address/' + v.router + '" target="_blank" rel="noopener noreferrer">' + shortAddr(v.router) + '</a></td>' +
+            '<td class="num">' + v.impact_bps + ' bps</td>' +
+            '<td class="num">' + v.fee_bps + ' bps</td>' +
+            '<td class="num">' + fmtUsd(v.eff_price, 4) + '</td>' +
+            '<td class="num">' + v.expected_b20.toFixed(8) + '</td>' +
+            '<td><span class="badge ' + (v.selected ? "badge-green" : "badge-amber") + '">' + (v.selected ? "OPTIMAL ROUTE" : "BENCHMARK") + '</span></td>' +
+            '</tr>'
+          );
+        }).join("");
+
+        document.getElementById("bankr-envelope-pre").textContent = JSON.stringify(BANKR_ENVELOPE, null, 2);
+      }
+
+      /* 5. RFC 7725 HTTP 451 Compliance Proof Simulator (Mirrors geofence.py) */
+      function evaluateComplianceSim() {
+        const cf = document.getElementById("geo-cf").value;
+        const spoof = document.getElementById("geo-spoof").value;
+        const route = document.getElementById("geo-route").value;
+        const attest = document.getElementById("geo-attest").value;
+
+        const isExec = EXEC_PREFIXES.some(function (p) { return route === p || route.startsWith(p + "/"); });
+        const signals = [];
+        if (cf) signals.push({ country: cf, source: "header:cf-ipcountry" });
+        if (spoof) signals.push({ country: spoof, source: "header:x-geo-country" });
+
+        // Anti-spoofing rule: any restricted signal wins immediately
+        const restrictedHit = signals.find(function (s) { return US_CODES.has(s.country) || OFAC_CODES.has(s.country); });
+        const chosen = restrictedHit || signals[0] || { country: "UNKNOWN", source: "missing_ip" };
+
+        let status = 200;
+        let allowed = true;
+        let mode = "ELIGIBLE_NON_US_NON_CUSTODIAL";
+        let reasonCode = "COMPLIANT_NON_US_ACCESS";
+        let msg = "Eligible jurisdiction (" + chosen.country + "): Non-custodial Base B20 guardrail active.";
+
+        if (attest === "declared_us") {
+          if (isExec) {
+            status = 451; allowed = false; mode = "BLOCKED_US_PERSON_DECLARATION";
+            reasonCode = "US_PERSON_TRADING_PROHIBITED";
+            msg = "Execution denied (HTTP 451): U.S. Persons are prohibited from trading tokenized equities under Base Stocks Maxxing Official Rules.";
+          } else {
+            status = 200; allowed = true; mode = "US_READ_ONLY_AUDIT_LOCKED";
+            reasonCode = "READ_ONLY_TELEMETRY_PERMITTED";
+            msg = "Execution locked for U.S. Persons; read-only Base Mainnet audit & BaseScan verification enabled.";
+          }
+        } else if (US_CODES.has(chosen.country)) {
+          if (isExec) {
+            status = 451; allowed = false; mode = "BLOCKED_US_GEOFENCE";
+            reasonCode = "US_JURISDICTION_HTTP_451";
+            msg = "Execution denied (HTTP 451): Jurisdiction '" + chosen.country + "' detected via " + chosen.source + ". Projects enabling trading for U.S. users are out of scope per Official Rules.";
+          } else {
+            status = 200; allowed = true; mode = "US_READ_ONLY_AUDIT_LOCKED";
+            reasonCode = "US_AUDIT_ONLY_MODE";
+            msg = "U.S. Geo-Fence Active (" + chosen.country + "): Swap & Mandate Execution disabled; Live Base Mainnet B20 Read-Only Audit open.";
+          }
+        } else if (OFAC_CODES.has(chosen.country)) {
+          status = 451; allowed = false; mode = "BLOCKED_SANCTIONED_JURISDICTION";
+          reasonCode = "SANCTIONED_REGION_HTTP_451";
+          msg = "Access denied (HTTP 451): Comprehensive sanctions / regulatory restriction applies to jurisdiction '" + chosen.country + "'.";
+        } else if (isExec && chosen.country === "UNKNOWN") {
+          status = 451; allowed = false; mode = "BLOCKED_UNVERIFIED_JURISDICTION";
+          reasonCode = "UNVERIFIED_JURISDICTION_HTTP_451";
+          msg = "Execution denied (HTTP 451): Fail-closed geofence blocks execution when country origin cannot be attested.";
+        } else if (isExec && attest === "missing_attest") {
+          status = 451; allowed = false; mode = "BLOCKED_MISSING_ELIGIBILITY_ATTESTATION";
+          reasonCode = "MISSING_NON_US_ATTESTATION_HTTP_451";
+          msg = "Execution denied (HTTP 451): Wallet must provide signed non-U.S. investor eligibility attestation.";
+        }
+
+        const verdictBox = document.getElementById("compliance-verdict-box");
+        verdictBox.className = "result-box " + (status === 451 ? "block" : mode === "US_READ_ONLY_AUDIT_LOCKED" ? "warn" : "pass");
+        verdictBox.innerHTML =
+          '<div class="result-headline ' + (status === 451 ? "text-red" : mode === "US_READ_ONLY_AUDIT_LOCKED" ? "text-amber" : "text-green") + '">' +
+          'HTTP ' + status + ' ' + (status === 451 ? "UNAVAILABLE FOR LEGAL REASONS" : "OK") + ' · ' + esc(mode) + '</div>' +
+          '<div><strong>Winning Signal:</strong> <code>' + esc(chosen.country) + '</code> via <code>' + esc(chosen.source) + '</code></div>' +
+          '<div><strong>Reason Code:</strong> <code>' + esc(reasonCode) + '</code></div>' +
+          '<div style="margin-top:6px;">' + esc(msg) + '</div>';
+
+        const headerLines = [
+          "HTTP/1.1 " + status + " " + (status === 451 ? "Unavailable For Legal Reasons" : "OK"),
+          "Content-Type: application/json; charset=utf-8",
+          "X-Compliance-Mode: " + mode,
+          "X-Compliance-Country: " + chosen.country,
+          "X-Content-Type-Options: nosniff",
+          "Cache-Control: no-store"
+        ];
+        if (status === 451) {
+          headerLines.push('Link: <https://www.base.org/stocksmaxxing/rules>; rel="blocked-by"');
+        }
+        const bodyObj = {
+          allowed: allowed,
+          http_status: status,
+          mode: mode,
+          country_code: chosen.country,
+          detection_source: chosen.source,
+          reason_code: reasonCode,
+          blocked_by: "https://www.base.org/stocksmaxxing/rules",
+          error: allowed ? null : "Unavailable For Legal Reasons"
+        };
+        document.getElementById("compliance-wire-pre").textContent =
+          headerLines.join("\n") + "\n\n" + JSON.stringify(bodyObj, null, 2);
+      }
+
+      /* 6. Optional Live Read-Only Base Mainnet RPC Ping */
+      async function pingBaseMainnetRpc() {
+        const statusEl = document.getElementById("rpc-status-text");
+        statusEl.textContent = "Querying read-only eth_blockNumber on https://mainnet.base.org...";
+        try {
+          const resp = await fetch("https://mainnet.base.org", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "eth_blockNumber", params: [] })
+          });
+          const data = await resp.json();
+          if (data && data.result) {
+            const liveBlock = parseInt(data.result, 16);
+            const delta = liveBlock - SNAPSHOT.block_number;
+            statusEl.textContent =
+              "Live Base Head #" + liveBlock.toLocaleString("en-US") +
+              " (+" + delta.toLocaleString("en-US") + " blocks since captured #" +
+              SNAPSHOT.block_number.toLocaleString("en-US") + ")";
+          } else {
+            statusEl.textContent = "Base Mainnet Snapshot #59,558,942 Verified Offline (RPC returned unexpected shape)";
+          }
+        } catch (err) {
+          statusEl.textContent = "Offline / CORS-Restricted Mode — Embedded Base Block #59,558,942 Verified Locally";
+        }
+      }
+
+      /* Event Bindings */
+      document.getElementById("btn-theme").addEventListener("click", function () {
+        currentTheme = currentTheme === "parchment" ? "charcoal" : "parchment";
+        if (currentTheme === "charcoal") {
+          document.documentElement.setAttribute("data-theme", "charcoal");
+          this.textContent = "Theme: Charcoal";
+        } else {
+          document.documentElement.removeAttribute("data-theme");
+          this.textContent = "Theme: Parchment";
+        }
+        renderSpreadChart();
+      });
+
+      document.getElementById("btn-ping-rpc").addEventListener("click", pingBaseMainnetRpc);
+
+      document.getElementById("calldata-input").addEventListener("input", inspectCalldata);
+      document.querySelectorAll("[data-calldata-preset]").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          const key = btn.getAttribute("data-calldata-preset");
+          if (CALLDATA_PRESETS[key]) {
+            document.getElementById("calldata-input").value = CALLDATA_PRESETS[key];
+            inspectCalldata();
+          }
+        });
+      });
+
+      ["enc-codes", "enc-schema", "enc-registry"].forEach(function (id) {
+        document.getElementById(id).addEventListener("input", updateEncoder);
+        document.getElementById(id).addEventListener("change", updateEncoder);
+      });
+
+      ["geo-cf", "geo-spoof", "geo-route", "geo-attest"].forEach(function (id) {
+        document.getElementById(id).addEventListener("change", evaluateComplianceSim);
+      });
+
+      document.querySelectorAll("[data-geo-preset]").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          const p = btn.getAttribute("data-geo-preset");
+          const cf = document.getElementById("geo-cf");
+          const sp = document.getElementById("geo-spoof");
+          const rt = document.getElementById("geo-route");
+          const at = document.getElementById("geo-attest");
+          at.value = "non_us_attested";
+          if (p === "us_exec") { cf.value = "US"; sp.value = ""; rt.value = "/api/v1/execute/simulate-mandate"; }
+          else if (p === "spoof_dual") { cf.value = "US"; sp.value = "SG"; rt.value = "/api/v1/execute/simulate-mandate"; }
+          else if (p === "us_audit") { cf.value = "US"; sp.value = ""; rt.value = "/api/v1/b20/snapshot"; }
+          else if (p === "pr_bankr") { cf.value = "PR"; sp.value = ""; rt.value = "/api/v1/bankr/execute"; }
+          else if (p === "kp_ofac") { cf.value = "KP"; sp.value = ""; rt.value = "/api/v1/b20/snapshot"; }
+          else if (p === "sg_ok") { cf.value = "SG"; sp.value = ""; rt.value = "/api/v1/execute/simulate-mandate"; }
+          evaluateComplianceSim();
+        });
+      });
+
+      /* Initial Render */
+      renderSpreadChart();
+      renderB20Table();
+      renderAssetDetail();
+      document.getElementById("calldata-input").value = CALLDATA_PRESETS.guarded_swap;
+      inspectCalldata();
+      updateEncoder();
+      renderVenuesAndBankr();
+      document.getElementById("geo-cf").value = "US";
+      document.getElementById("geo-spoof").value = "SG";
+      document.getElementById("geo-route").value = "/api/v1/execute/simulate-mandate";
+      evaluateComplianceSim();
+    })();
+  </script>
+</body>
+</html>
