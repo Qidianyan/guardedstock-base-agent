@@ -1,0 +1,10 @@
+[project]
+name = "guardedstock-agent"
+version = "1.0.0"
+description = "GuardedStock Agent: Base Native B20 Tokenized Equities 24/7 NAV Spread Capture, Aave V3 Anti-Liquidation & EIP-712 + ERC-8021 Guardrail Terminal"
+requires-python = ">=3.10"
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+addopts = "-q"

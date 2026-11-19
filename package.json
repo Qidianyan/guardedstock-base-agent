@@ -1,0 +1,14 @@
+{
+  "name": "guardedstock-agent-base-b20",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "GuardedStock Agent: Base Native B20 Tokenized Equities 24/7 NAV Spread Capture, Aave V3 Health Guardrail & EIP-712 + ERC-8021 Execution Terminal",
+  "scripts": {
+    "build:contracts": "node scripts/compile_contracts.mjs",
+    "test": "node --test tests/solidity_and_erc8021.test.mjs"
+  },
+  "devDependencies": {
+    "solc": "^0.8.28"
+  }
+}

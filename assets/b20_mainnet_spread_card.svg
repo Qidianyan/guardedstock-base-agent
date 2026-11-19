@@ -1,0 +1,126 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 675" width="1200" height="675">
+  <rect width="1200" height="675" fill="#FAF7F2" />
+  <rect x="0" y="0" width="1200" height="64" fill="#18181B" />
+  <rect x="0" y="64" width="1200" height="4" fill="#B45309" />
+
+  <!-- Top Banner -->
+  <text x="40" y="40" font-family="Menlo, Monaco, monospace" font-size="15" font-weight="700" fill="#FEF3C7">
+    GUARDEDSTOCK AGENT · BASE MAINNET (8453) · BLOCK #59,039,906 · ZERO-MOCK B20 TELEMETRY
+  </text>
+  <text x="1160" y="40" text-anchor="end" font-family="Menlo, Monaco, monospace" font-size="14" font-weight="700" fill="#FAF7F2">
+    ERC-8021: bc_guardedstock (0x8021...)
+  </text>
+
+  <!-- Title & Subtitle -->
+  <text x="40" y="114" font-family="Georgia, serif" font-size="31" font-weight="700" fill="#18181B">
+    24/7 Coinbase B20 Equities: Aerodrome CLMM vs Chainlink Total-Return NAV
+  </text>
+  <text x="40" y="142" font-family="Helvetica Neue, Arial, sans-serif" font-size="15" fill="#44403C">
+    Tracked Onchain B20 Cap: $32,265,679.22 across 7 Precompiles · Registry 0x3f3E8c...Dd5CaD · Mandate Max Buy Ceiling: +120.00 bps
+  </text>
+  <line x1="40" y1="158" x2="1160" y2="158" stroke="#18181B" stroke-width="2" />
+
+  <!-- Column Headers -->
+  <text x="45" y="186" font-family="Menlo, Monaco, monospace" font-size="12" font-weight="700" fill="#57534E">B20 ASSET</text>
+  <text x="200" y="186" font-family="Menlo, Monaco, monospace" font-size="12" font-weight="700" fill="#57534E">WAD MULT</text>
+  <text x="335" y="186" font-family="Menlo, Monaco, monospace" font-size="12" font-weight="700" fill="#57534E">CHAINLINK NAV</text>
+  <text x="485" y="186" font-family="Menlo, Monaco, monospace" font-size="12" font-weight="700" fill="#57534E">AERODROME DEX</text>
+  <text x="645" y="186" font-family="Menlo, Monaco, monospace" font-size="12" font-weight="700" fill="#57534E">SPREAD (BPS)</text>
+  <text x="805" y="186" font-family="Menlo, Monaco, monospace" font-size="12" font-weight="700" fill="#57534E">DEVIATION BAR &amp; EIP-712 REGIME</text>
+  <line x1="40" y1="196" x2="1160" y2="196" stroke="#A89F8D" stroke-width="1" />
+
+  <!-- Zero-axis vertical reference at x=910 -->
+  <line x1="910" y1="202" x2="910" y2="552" stroke="#18181B" stroke-width="1.5" stroke-dasharray="4,3" />
+  <!-- +120 bps Mandate Hard Block Line at x=1090 -->
+  <line x1="1090" y1="202" x2="1090" y2="552" stroke="#B91C1C" stroke-width="2" stroke-dasharray="5,4" />
+  <rect x="1010" y="556" width="150" height="22" rx="2" fill="#FEE2E2" stroke="#B91C1C" stroke-width="1" />
+  <text x="1085" y="571" text-anchor="middle" font-family="Menlo, Monaco, monospace" font-size="11" font-weight="700" fill="#B91C1C">
+    +120 bps HARD BLOCK
+  </text>
+
+  <!-- Row 1: METAc (-34.49 bps) -->
+  <rect x="40" y="206" width="1120" height="42" fill="#FFFDF9" stroke="#D6CCBA" stroke-width="1" />
+  <text x="48" y="232" font-family="Menlo, Monaco, monospace" font-size="15" font-weight="700" fill="#18181B">METAc</text>
+  <text x="200" y="232" font-family="Menlo, Monaco, monospace" font-size="13" fill="#44403C">1.000314x</text>
+  <text x="335" y="232" font-family="Menlo, Monaco, monospace" font-size="14" fill="#18181B">$621.58</text>
+  <text x="485" y="232" font-family="Menlo, Monaco, monospace" font-size="14" fill="#18181B">$619.44</text>
+  <text x="645" y="232" font-family="Menlo, Monaco, monospace" font-size="14" font-weight="700" fill="#15803D">-34.49 bps</text>
+  <rect x="824" y="216" width="86" height="22" fill="#15803D" />
+  <rect x="922" y="216" width="156" height="22" fill="#DCFCE7" stroke="#15803D" stroke-width="1" />
+  <text x="1000" y="231" text-anchor="middle" font-family="Menlo, Monaco, monospace" font-size="11" font-weight="700" fill="#15803D">DISCOUNT ALPHA</text>
+
+  <!-- Row 2: MSFTc (-31.97 bps) -->
+  <rect x="40" y="256" width="1120" height="42" fill="#F4EFE6" stroke="#D6CCBA" stroke-width="1" />
+  <text x="48" y="282" font-family="Menlo, Monaco, monospace" font-size="15" font-weight="700" fill="#18181B">MSFTc</text>
+  <text x="200" y="282" font-family="Menlo, Monaco, monospace" font-size="13" fill="#44403C">1.000000x</text>
+  <text x="335" y="282" font-family="Menlo, Monaco, monospace" font-size="14" fill="#18181B">$509.28</text>
+  <text x="485" y="282" font-family="Menlo, Monaco, monospace" font-size="14" fill="#18181B">$507.65</text>
+  <text x="645" y="282" font-family="Menlo, Monaco, monospace" font-size="14" font-weight="700" fill="#15803D">-31.97 bps</text>
+  <rect x="830" y="266" width="80" height="22" fill="#15803D" />
+  <rect x="922" y="266" width="156" height="22" fill="#DCFCE7" stroke="#15803D" stroke-width="1" />
+  <text x="1000" y="281" text-anchor="middle" font-family="Menlo, Monaco, monospace" font-size="11" font-weight="700" fill="#15803D">DISCOUNT ALPHA</text>
+
+  <!-- Row 3: NVDAc (-23.14 bps) -->
+  <rect x="40" y="306" width="1120" height="42" fill="#FFFDF9" stroke="#D6CCBA" stroke-width="1" />
+  <text x="48" y="332" font-family="Menlo, Monaco, monospace" font-size="15" font-weight="700" fill="#18181B">NVDAc</text>
+  <text x="200" y="332" font-family="Menlo, Monaco, monospace" font-size="13" fill="#44403C">1.000538x</text>
+  <text x="335" y="332" font-family="Menlo, Monaco, monospace" font-size="14" fill="#18181B">$161.13</text>
+  <text x="485" y="332" font-family="Menlo, Monaco, monospace" font-size="14" fill="#18181B">$160.76</text>
+  <text x="645" y="332" font-family="Menlo, Monaco, monospace" font-size="14" font-weight="700" fill="#15803D">-23.14 bps</text>
+  <rect x="852" y="316" width="58" height="22" fill="#15803D" />
+  <rect x="922" y="316" width="156" height="22" fill="#DCFCE7" stroke="#15803D" stroke-width="1" />
+  <text x="1000" y="331" text-anchor="middle" font-family="Menlo, Monaco, monospace" font-size="11" font-weight="700" fill="#15803D">DISCOUNT ALPHA</text>
+
+  <!-- Row 4: MSTRc (-21.51 bps) -->
+  <rect x="40" y="356" width="1120" height="42" fill="#F4EFE6" stroke="#D6CCBA" stroke-width="1" />
+  <text x="48" y="382" font-family="Menlo, Monaco, monospace" font-size="15" font-weight="700" fill="#18181B">MSTRc</text>
+  <text x="200" y="382" font-family="Menlo, Monaco, monospace" font-size="13" fill="#44403C">1.000000x</text>
+  <text x="335" y="382" font-family="Menlo, Monaco, monospace" font-size="14" fill="#18181B">$98.19</text>
+  <text x="485" y="382" font-family="Menlo, Monaco, monospace" font-size="14" fill="#18181B">$97.97</text>
+  <text x="645" y="382" font-family="Menlo, Monaco, monospace" font-size="14" font-weight="700" fill="#15803D">-21.51 bps</text>
+  <rect x="856" y="366" width="54" height="22" fill="#15803D" />
+  <rect x="922" y="366" width="156" height="22" fill="#DCFCE7" stroke="#15803D" stroke-width="1" />
+  <text x="1000" y="381" text-anchor="middle" font-family="Menlo, Monaco, monospace" font-size="11" font-weight="700" fill="#15803D">DISCOUNT ALPHA</text>
+
+  <!-- Row 5: AMZNc (-20.84 bps) -->
+  <rect x="40" y="406" width="1120" height="42" fill="#FFFDF9" stroke="#D6CCBA" stroke-width="1" />
+  <text x="48" y="432" font-family="Menlo, Monaco, monospace" font-size="15" font-weight="700" fill="#18181B">AMZNc</text>
+  <text x="200" y="432" font-family="Menlo, Monaco, monospace" font-size="13" fill="#44403C">1.000000x</text>
+  <text x="335" y="432" font-family="Menlo, Monaco, monospace" font-size="14" fill="#18181B">$260.57</text>
+  <text x="485" y="432" font-family="Menlo, Monaco, monospace" font-size="14" fill="#18181B">$260.03</text>
+  <text x="645" y="432" font-family="Menlo, Monaco, monospace" font-size="14" font-weight="700" fill="#15803D">-20.84 bps</text>
+  <rect x="858" y="416" width="52" height="22" fill="#15803D" />
+  <rect x="922" y="416" width="156" height="22" fill="#DCFCE7" stroke="#15803D" stroke-width="1" />
+  <text x="1000" y="431" text-anchor="middle" font-family="Menlo, Monaco, monospace" font-size="11" font-weight="700" fill="#15803D">DISCOUNT ALPHA</text>
+
+  <!-- Row 6: GOOGLc (-12.52 bps) -->
+  <rect x="40" y="456" width="1120" height="42" fill="#F4EFE6" stroke="#D6CCBA" stroke-width="1" />
+  <text x="48" y="482" font-family="Menlo, Monaco, monospace" font-size="15" font-weight="700" fill="#18181B">GOOGLc</text>
+  <text x="200" y="482" font-family="Menlo, Monaco, monospace" font-size="13" fill="#44403C">1.000377x</text>
+  <text x="335" y="482" font-family="Menlo, Monaco, monospace" font-size="14" fill="#18181B">$283.40</text>
+  <text x="485" y="482" font-family="Menlo, Monaco, monospace" font-size="14" fill="#18181B">$283.04</text>
+  <text x="645" y="482" font-family="Menlo, Monaco, monospace" font-size="14" font-weight="700" fill="#B45309">-12.52 bps</text>
+  <rect x="879" y="466" width="31" height="22" fill="#B45309" />
+  <rect x="922" y="466" width="156" height="22" fill="#FEF3C7" stroke="#B45309" stroke-width="1" />
+  <text x="1000" y="481" text-anchor="middle" font-family="Menlo, Monaco, monospace" font-size="11" font-weight="700" fill="#B45309">GUARDED BAND</text>
+
+  <!-- Row 7: AAPLc (+5.00 bps) -->
+  <rect x="40" y="506" width="1120" height="42" fill="#FFFDF9" stroke="#D6CCBA" stroke-width="1" />
+  <text x="48" y="532" font-family="Menlo, Monaco, monospace" font-size="15" font-weight="700" fill="#18181B">AAPLc</text>
+  <text x="200" y="532" font-family="Menlo, Monaco, monospace" font-size="13" fill="#44403C">1.000500x</text>
+  <text x="335" y="532" font-family="Menlo, Monaco, monospace" font-size="14" fill="#18181B">$350.52</text>
+  <text x="485" y="532" font-family="Menlo, Monaco, monospace" font-size="14" fill="#18181B">$350.70</text>
+  <text x="645" y="532" font-family="Menlo, Monaco, monospace" font-size="14" font-weight="700" fill="#B45309">+5.00 bps</text>
+  <rect x="910" y="516" width="14" height="22" fill="#B45309" />
+  <rect x="932" y="516" width="146" height="22" fill="#FEF3C7" stroke="#B45309" stroke-width="1" />
+  <text x="1005" y="531" text-anchor="middle" font-family="Menlo, Monaco, monospace" font-size="11" font-weight="700" fill="#B45309">GUARDED BAND</text>
+
+  <!-- Footer Compliance & Stack Callout -->
+  <rect x="40" y="592" width="1120" height="58" fill="#18181B" />
+  <text x="58" y="617" font-family="Menlo, Monaco, monospace" font-size="12.5" font-weight="700" fill="#FEF3C7">
+    STACK: StockGuardMandate.sol (EIP-712) × Bankr Agent API × o1 Exchange Router × x402 ($0.01 USDC) × HTTP 451 US Geo-Fence
+  </text>
+  <text x="58" y="637" font-family="Helvetica Neue, Arial, sans-serif" font-size="11.5" fill="#D6CCBA">
+    Non-Investment Advice. Coinbase B20 equities are ADGM-regulated and strictly unavailable to U.S. Persons. Built by @DuNhupd for @buildonbase.
+  </text>
+</svg>

@@ -1,0 +1,47 @@
+# GuardedStock Agent — Base Native B20 Equities Guardrail & Execution Terminal
+
+Non-custodial autonomous AI guardrail and execution engine for **Coinbase B20 Tokenized Equities** on **Base Mainnet (`chainId = 8453`)**, built for **Base Stocks Maxxing Season (`Agentic Stock Finance` Track + `Bankr` & `o1 Exchange` Partner Bounties)**.
+
+## Core Capabilities
+
+1. **Zero-Mock Base Mainnet B20 Telemetry (`src/base_b20/`)**
+   - Atomic single-block `Multicall3` (`0xcA11bde05977b3631167028862bE2a173976CA11`) batch reads against `https://mainnet.base.org`:
+     - Coinbase Onchain Oracle Registry: `0x3f3E8cf41cdd3b1D118c16471aB0113DfDDd5CaD`
+     - 7 Live `B20` Equity Precompiles: `NVDAc`, `AAPLc`, `GOOGLc`, `MSFTc`, `AMZNc`, `METAc`, `MSTRc`
+     - Dynamic corporate-action WAD `multiplier()`, Chainlink V3 Total-Return NAV feeds (`latestRoundData()`), Aerodrome Slipstream CLMM pools (`slot0()`, `liquidity()`), and Aave V3 Base Pool (`0xA238Dd80C259a72e81d7e4664a9801593F98d1c5`).
+2. **RFC 7725 `HTTP 451` US & OFAC Regulatory Geofence (`src/compliance/geofence.py`)**
+   - Hard-blocks execution endpoints (`/api/v1/execute/*`, `/api/v1/swap`, `/api/v1/bankr/*`, `/api/v1/o1/*`, `/api/v1/aave/rescue`) for US (`US`, `PR`, `VI`, `GU`, `AS`, `MP`, `UM`) and sanctioned jurisdictions with `HTTP 451 Unavailable For Legal Reasons`, anti-spoofing multi-header precedence, CIDR fallback, and non-investment-advice disclosure, while preserving `US_READ_ONLY_AUDIT_LOCKED` telemetry for judges.
+3. **Solidity + Python Bit-Exact EIP-712 Mandate Guardrail (`contracts/StockGuardMandate.sol` & `src/execution/mandate_guard.py`)**
+   - Enforces 12 invariants before any order touches a router: EIP-712 owner & agent signatures (with EIP-2 low-`s` malleability rejection), expiry, revocation, nonce replay protection, single/daily USDC caps, max DEX slippage, corporate-action oracle pause, WAD multiplier sync, Chainlink NAV premium ceiling (`maxNavPremiumBps`), and Aave V3 Health Factor floor (`minHealthFactorWad`) plus automatic USDC debt rescue (`executeAaveRescueRepay`).
+4. **Byte-Exact `ERC-8021` Builder Code Attribution (`src/execution/erc8021.py`)**
+   - Implements Schema 0 and Schema 1 (`ox/erc8021` bit-for-bit parity), appending `0x...80218021802180218021802180218021` to every swap, Aave rescue, and x402 settlement calldata.
+5. **`Bankr` × `o1 Exchange` Smart Routing & `x402` Micropayments (`src/execution/router_bankr_o1.py`, `src/execution/x402_signal.py`)**
+   - Compares concentrated-liquidity price impact across `o1 Exchange` and `Aerodrome Slipstream`, builds gated `Bankr` Agent API (`POST /agent/prompt` & `POST /wallet/submit`) envelopes (reading `BANKR_API_KEY` solely from environment variables), and serves an `HTTP 402` (`$0.01 USDC` EIP-3009 `TransferWithAuthorization`) machine-payable alpha endpoint.
+6. **Editorial Institutional Web Terminal (`web/`)**
+   - Warm Parchment (`#FAF7F2`) & Wall Street Charcoal (`#18181B`) dual-theme interface with Cast Amber (`#B45309`), Forest Green (`#15803D`), and Cinnabar Red (`#B91C1C`) — audited for zero blue/cyan/teal/purple hues.
+
+## Quick Start
+
+```bash
+# 1. Compile StockGuardMandate.sol (Cancun EVM, solc)
+npm run build:contracts
+
+# 2. Capture fresh live Base Mainnet B20 snapshot via https://mainnet.base.org
+python3 scripts/capture_mainnet_snapshot.py
+
+# 3. Run full Node + Python test & UI/anti-fraud audit suites
+npm test && python3 -m pytest tests -v
+
+# 4. Launch Institutional Terminal on http://127.0.0.1:8453
+python3 -m src.server
+```
+
+## Live Base Mainnet B20 Spread Telemetry
+
+![Base Mainnet B20 Spread Card](assets/b20_mainnet_spread_card.svg)
+
+## License
+
+Apache License 2.0 — see [LICENSE](LICENSE).
+
+Repository: `https://github.com/Qidianyan/guardedstock-base-agent`
