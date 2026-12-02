@@ -197,7 +197,7 @@ def test_python_and_solidity_abi_selectors_match_bit_for_bit() -> None:
         "executeGuardedSwap((address,address,uint256,uint256,int256,uint256,uint256,uint256,uint256,uint256),bytes,(bytes32,address,address,address,bool,uint256,uint256,uint256,uint256,uint256,uint256),bytes,bytes)"
     ]
     sol_rescue_sel = "0x" + method_ids[
-        "executeAaveRescueRepay((address,address,uint256,uint256,int256,uint256,uint256,uint256,uint256,uint256),bytes,uint256)"
+        "executeAaveRescueRepay((address,address,uint256,uint256,int256,uint256,uint256,uint256,uint256,uint256),bytes,uint256,uint256)"
     ]
     assert SEL_EXECUTE_GUARDED_SWAP == sol_swap_sel
     assert SEL_EXECUTE_AAVE_RESCUE == sol_rescue_sel
@@ -222,13 +222,16 @@ def test_static_judge_audit_page_completeness_and_zero_cool_hues() -> None:
         "RFC 7725 HTTP 451",
         "80218021802180218021802180218021",
         "bc_guardedstock",
-        "o1_exchange_aggregator",
+        "aerodrome_slipstream_cl",
+        "tickSpacing=10",
+        "SubmitRequest",
+        "Nov 5 – Dec 12, 2026",
+        "64,805,327",
         "https://api.bankr.bot/agent/prompt",
         "https://youtu.be/KNBCxEMOw6Y",
         "https://github.com/Qidianyan/guardedstock-base-agent",
         "2c2cee5f",
-        "f3617117",
-        "31e37c48",
+        "9366f9cb",
         "a026383e",
         "e3ee160e",
     ):
@@ -284,8 +287,8 @@ def test_rendered_mp4_videos_spec_and_zero_cool_hsv() -> None:
     if not video_dir.is_dir():
         pytest.skip("Rendered MP4 demo videos are hosted externally (https://youtu.be/KNBCxEMOw6Y) and excluded from Git")
     specs = [
-        ("GuardedStock_Base_S+_Demo.mp4", 120.0, 155.0),
-        ("GuardedStock_X_Teaser_35s.mp4", 30.0, 38.0),
+        ("GuardedStock_Base_Champion_Demo.mp4", 120.0, 165.0),
+        ("GuardedStock_X_Teaser_35s.mp4", 30.0, 42.0),
     ]
     for fname, min_s, max_s in specs:
         mp4 = video_dir / fname
@@ -334,5 +337,48 @@ def test_rendered_mp4_videos_spec_and_zero_cool_hsv() -> None:
                         continue
                     hue_deg = colorsys.rgb_to_hsv(r / 255.0, g / 255.0, b / 255.0)[0] * 360.0
                     assert not (175.0 <= hue_deg <= 320.0), f"{fname} contains forbidden cool hue {hue_deg:.1f} deg"
+
+
+def test_web_and_judge_audit_responsive_zero_overflow_and_zero_console_errors() -> None:
+    import threading
+    from http.server import ThreadingHTTPServer
+    from playwright.sync_api import sync_playwright
+    from src.server import GuardedStockApplication, create_http_handler
+
+    app = GuardedStockApplication()
+    server = ThreadingHTTPServer(("127.0.0.1", 0), create_http_handler(app))
+    port = server.server_address[1]
+    t = threading.Thread(target=server.serve_forever, daemon=True)
+    t.start()
+    try:
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True)
+            try:
+                for route in ("/", "/judge-audit"):
+                    for width, height in ((1440, 900), (390, 844)):
+                        page = browser.new_page(viewport={"width": width, "height": height})
+                        console_errors: list[str] = []
+                        page_errors: list[str] = []
+                        page.on(
+                            "console",
+                            lambda msg: console_errors.append(msg.text) if msg.type == "error" else None,
+                        )
+                        page.on("pageerror", lambda err: page_errors.append(str(err)))
+                        page.goto(f"http://127.0.0.1:{port}{route}", wait_until="networkidle", timeout=15000)
+                        overflow = page.evaluate(
+                            "() => ({sw: document.documentElement.scrollWidth, iw: window.innerWidth, text: document.body.innerText})"
+                        )
+                        assert overflow["sw"] <= overflow["iw"], (
+                            f"{route} at {width}x{height} horizontal overflow: scrollWidth={overflow['sw']} > innerWidth={overflow['iw']}"
+                        )
+                        assert "`" not in overflow["text"], f"{route} contains literal backtick in rendered DOM text"
+                        assert console_errors == [], f"{route} console errors: {console_errors}"
+                        assert page_errors == [], f"{route} page errors: {page_errors}"
+                        page.close()
+            finally:
+                browser.close()
+    finally:
+        server.shutdown()
+        server.server_close()
 
 

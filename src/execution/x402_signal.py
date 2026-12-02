@@ -10,8 +10,9 @@ from __future__ import annotations
 
 import base64
 import json
+import os
 import time
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 from typing import Any, Sequence
 
 from ..base_b20.constants import BASE_CHAIN_ID, BASE_NATIVE_USDC
@@ -24,6 +25,7 @@ from ..base_b20.crypto_abi import (
     function_selector,
     keccak256,
     keccak256_hex,
+    private_key_to_address,
     sign_digest,
     to_checksum_address,
 )
@@ -33,7 +35,10 @@ from .erc8021 import DEFAULT_BUILDER_CODE, append_erc8021_suffix, encode_erc8021
 
 X402_VERSION = 1
 X402_PRICE_USDC_RAW = 10_000  # $0.01 USDC (6 decimals)
-DEFAULT_TREASURY_ADDRESS = "0x8021000000000000000000007472656173757279"
+LOCAL_SANDBOX_TREASURY_ADDRESS = private_key_to_address(
+    keccak256(b"GuardedStockAgent:EphemeralSandboxTreasury:v1")
+)
+DEFAULT_TREASURY_ADDRESS = os.environ.get("X402_TREASURY_ADDRESS", LOCAL_SANDBOX_TREASURY_ADDRESS)
 
 EIP712_DOMAIN_TYPEHASH = keccak256(
     "EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)"
@@ -216,6 +221,9 @@ class X402SignalGateway:
         if not x_payment_header:
             challenge = self.build_challenge()
             return 402, challenge.to_response_dict()
+
+        if len(x_payment_header) > 8192:
+            return 402, {"httpStatus": 402, "error": "X-PAYMENT header exceeds 8192 byte limit"}
 
         ts = int(now_ts if now_ts is not None else time.time())
         try:

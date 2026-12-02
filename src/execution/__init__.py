@@ -1,4 +1,4 @@
-"""EIP-712 Mandate Guardrails, ERC-8021 Builder Code Attribution, Bankr/o1 Routing & x402 Signal."""
+"""EIP-712 Mandate Guardrails, ERC-8021 Builder Code Attribution, Bankr/Aerodrome Routing & x402 Signal."""
 
 from .erc8021 import (
     DEFAULT_BUILDER_CODE,
@@ -19,8 +19,8 @@ from .mandate_guard import (
     compute_aave_rescue_repay_usdc,
 )
 from .router_bankr_o1 import (
+    AerodromeSlipstreamRouter,
     BankrAgentClient,
-    O1AerodromeSmartRouter,
     RouteQuote,
 )
 from .x402_signal import (
@@ -31,6 +31,7 @@ from .x402_signal import (
 
 __all__ = [
     "AaveRescuePlan",
+    "AerodromeSlipstreamRouter",
     "AuditReceipt",
     "BankrAgentClient",
     "DEFAULT_BUILDER_CODE",
@@ -38,7 +39,6 @@ __all__ = [
     "Erc8021Attribution",
     "ExecutionIntentData",
     "MandateGuardEngine",
-    "O1AerodromeSmartRouter",
     "RouteQuote",
     "StockMandateData",
     "X402PaymentChallenge",

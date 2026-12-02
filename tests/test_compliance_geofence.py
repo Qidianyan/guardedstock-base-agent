@@ -23,7 +23,7 @@ from src.compliance.geofence import (
         "/api/v1/swap",
         "/api/v1/mandate/sign",
         "/api/v1/bankr/prompt",
-        "/api/v1/o1/quote-execute",
+        "/api/v1/aerodrome/quote-execute",
         "/api/v1/aave/rescue",
     ],
 )

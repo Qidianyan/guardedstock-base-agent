@@ -1,13 +1,17 @@
 """
-Bankr Agent API (`https://api.bankr.bot`) & o1 Exchange × Aerodrome Smart Order Router.
+Bankr Agent & Wallet API (`https://api.bankr.bot`) × Aerodrome Slipstream CLMM Router.
 
-1. `O1AerodromeSmartRouter`:
-   - Compares concentrated-liquidity execution across Aerodrome Slipstream CLMM and
-     o1 Exchange aggregator settlement routes on Base Mainnet (Chain ID 8453).
-   - Computes real CLMM price impact from onchain active liquidity (`L`) and pool fee tiers.
-   - Emits deterministic ABI swap calldata with mandatory ERC-8021 Builder Code (`0x8021...`).
+1. `AerodromeSlipstreamRouter`:
+   - Quotes real Aerodrome Slipstream CL (`0xBE6D8f0d05cC4be24d5167a3eF062215bE6D18a5`)
+     using live Base Mainnet Multicall3 pool telemetry (`tickSpacing=10`, live `fee()`,
+     active `liquidity`, and `sqrtPriceX96`) — zero hardcoded `tickSpacing=100` and zero
+     fabricated split-pool multipliers.
+   - Correctly encodes BOTH buy (`USDC 6 dec -> B20 8 dec`) and sell (`B20 8 dec -> USDC 6 dec`)
+     `exactInputSingle` calldata (`0xa026383e`) with mandatory ERC-8021 Builder Code (`0x8021...`).
 2. `BankrAgentClient`:
-   - Integrates Bankr's Agent API (`POST /agent/prompt`, `GET /agent/job/{id}`, `POST /wallet/submit`)
+   - Integrates Bankr's Agent API (`POST /agent/prompt`, `GET /agent/job/{id}`) and Wallet API
+     (`POST /wallet/submit` per `https://docs.bankr.bot/wallet-api/submit` `SubmitRequest` schema:
+     `{"transaction": {"to", "chainId", "value", "data"}, "description", "waitForConfirmation"}`)
      strictly gated behind `AuditReceipt.decision == "APPROVED"` and non-US `ComplianceDecision`.
    - Reads `BANKR_API_KEY` exclusively from environment variables (zero hardcoded secrets).
 """
@@ -26,7 +30,7 @@ from ..base_b20.constants import (
     B20_EQUITY_CATALOG,
     BASE_CHAIN_ID,
     BASE_NATIVE_USDC,
-    O1_AGGREGATOR_SETTLEMENT_ROUTER,
+    BASE_USDC_DECIMALS,
 )
 from ..base_b20.crypto_abi import (
     abi_encode_address,
@@ -36,20 +40,16 @@ from ..base_b20.crypto_abi import (
     function_selector,
     to_checksum_address,
 )
+from ..base_b20.reader import BaseB20MainnetReader
 from ..compliance.geofence import evaluate_request_compliance
 from .erc8021 import DEFAULT_BUILDER_CODE, append_erc8021_suffix, has_valid_erc8021_suffix
 from .mandate_guard import AuditReceipt
 
 BANKR_API_BASE_URL = "https://api.bankr.bot"
-O1_EXCHANGE_BASE_URL = "https://o1.exchange"
 
 # Aerodrome Slipstream `exactInputSingle((address,address,int24,address,uint256,uint256,uint256,uint160))`
 SEL_AERODROME_EXACT_INPUT_SINGLE = function_selector(
     "exactInputSingle((address,address,int24,address,uint256,uint256,uint256,uint160))"
-)
-# o1 Exchange Settlement Router `swapExactTokensSingle(address,address,address,uint256,uint256,uint256)`
-SEL_O1_SWAP_EXACT_SINGLE = function_selector(
-    "swapExactTokensSingle(address,address,address,uint256,uint256,uint256)"
 )
 
 
@@ -60,34 +60,99 @@ class RouteQuote:
     pool_address: str
     symbol: str
     is_buy: bool
+    tick_spacing: int
+    pool_fee_ppm: int
+    token_in: str
+    token_out: str
+    token_in_decimals: int
+    token_out_decimals: int
+    amount_in_raw: int
+    expected_amount_out_raw: int
+    min_amount_out_raw: int
     usdc_amount_raw: int
+    b20_amount_raw: int
     spot_price_usd: float
     effective_execution_price_usd: float
     price_impact_bps: int
     venue_fee_bps: int
     total_slippage_bps: int
-    expected_b20_out_raw: int
-    min_b20_out_raw: int
     router_calldata: str
     attributed_router_calldata: str
     builder_code: str
+    secondary_pool_reference: dict[str, Any] | None = None
+
+    @property
+    def expected_b20_out_raw(self) -> int:
+        return self.expected_amount_out_raw if self.is_buy else self.amount_in_raw
+
+    @property
+    def min_b20_out_raw(self) -> int:
+        return self.min_amount_out_raw if self.is_buy else self.amount_in_raw
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
 
 
-class O1AerodromeSmartRouter:
-    """Multi-venue liquidity & slippage router across Aerodrome Slipstream and o1 Exchange on Base."""
+class AerodromeSlipstreamRouter:
+    """Base Mainnet Aerodrome Slipstream CLMM Router with live pool `tickSpacing()` & `fee()` resolution."""
 
-    def __init__(self, *, builder_code: str = DEFAULT_BUILDER_CODE) -> None:
+    def __init__(
+        self,
+        *,
+        builder_code: str = DEFAULT_BUILDER_CODE,
+        reader: BaseB20MainnetReader | None = None,
+    ) -> None:
         self.builder_code = builder_code
+        self.reader = reader or BaseB20MainnetReader()
+        self._pool_cache: dict[str, tuple[int, int]] = {}
 
     @staticmethod
-    def _estimate_impact_bps(usdc_amount_raw: int, pool_tvl_usd: float) -> int:
-        notional_usd = usdc_amount_raw / 1_000_000.0
+    def _estimate_impact_bps(notional_usd: float, pool_tvl_usd: float) -> int:
         effective_depth = max(25_000.0, pool_tvl_usd * 0.35)
         impact_bps = int(round((notional_usd / effective_depth) * 10_000.0))
         return max(1, impact_bps)
+
+    def resolve_pool_params(
+        self,
+        symbol: str,
+        *,
+        tick_spacing: int | None = None,
+        pool_fee_ppm: int | None = None,
+        live_rpc: bool = False,
+    ) -> tuple[int, int]:
+        """
+        Resolve `(tick_spacing, pool_fee_ppm)` dynamically from snapshot telemetry or live
+        Base Mainnet RPC (`pool.tickSpacing()`, `pool.fee()`, and `CLFactory.getPool`).
+        """
+        if symbol not in B20_EQUITY_CATALOG:
+            raise ValueError(f"Unsupported B20 symbol: {symbol}")
+        cfg = B20_EQUITY_CATALOG[symbol]
+
+        if tick_spacing is not None and pool_fee_ppm is not None:
+            if tick_spacing <= 0 or pool_fee_ppm < 0:
+                raise ValueError("Invalid tick_spacing or pool_fee_ppm")
+            return int(tick_spacing), int(pool_fee_ppm)
+
+        if live_rpc:
+            ts, fee_ppm, resolved_pool = self.reader.fetch_aerodrome_pool_params(symbol)
+            if resolved_pool.lower() != cfg.aerodrome_cl_pool.lower():
+                raise RuntimeError(
+                    f"Aerodrome CLFactory.getPool mismatch for {symbol}: {resolved_pool} != {cfg.aerodrome_cl_pool}"
+                )
+            self._pool_cache[symbol] = (ts, fee_ppm)
+            return ts, fee_ppm
+
+        if symbol in self._pool_cache:
+            cached_ts, cached_fee = self._pool_cache[symbol]
+            return (
+                int(tick_spacing) if tick_spacing is not None else cached_ts,
+                int(pool_fee_ppm) if pool_fee_ppm is not None else cached_fee,
+            )
+
+        return (
+            int(tick_spacing) if tick_spacing is not None else cfg.aerodrome_tick_spacing,
+            int(pool_fee_ppm) if pool_fee_ppm is not None else (cfg.pool_fee_bps * 100),
+        )
 
     def quote_venues(
         self,
@@ -99,33 +164,79 @@ class O1AerodromeSmartRouter:
         recipient: str,
         deadline: int,
         is_buy: bool = True,
+        b20_amount_raw: int | None = None,
+        tick_spacing: int | None = None,
+        pool_fee_ppm: int | None = None,
+        live_rpc: bool = False,
+        secondary_reference: dict[str, Any] | None = None,
         slippage_tolerance_bps: int = 25,
     ) -> tuple[RouteQuote, list[RouteQuote]]:
         """
-        Compute competing execution quotes on Aerodrome Slipstream vs o1 Exchange Aggregator
-        and return `(best_quote, all_quotes)`.
+        Build a verified Aerodrome Slipstream CL execution quote & ABI-exact `exactInputSingle`
+        calldata for either Buy (`USDC 6 dec -> B20 8 dec`) or Sell (`B20 8 dec -> USDC 6 dec`).
         """
         if symbol not in B20_EQUITY_CATALOG:
             raise ValueError(f"Unsupported B20 symbol: {symbol}")
-        if usdc_amount_raw <= 0 or aerodrome_spot_usd <= 0:
-            raise ValueError("usdc_amount_raw and aerodrome_spot_usd must be positive")
+        if aerodrome_spot_usd <= 0:
+            raise ValueError("aerodrome_spot_usd must be positive")
+        if is_buy and usdc_amount_raw <= 0:
+            raise ValueError("usdc_amount_raw must be positive for buys")
+        if not is_buy and b20_amount_raw is not None and b20_amount_raw <= 0:
+            raise ValueError("b20_amount_raw must be positive for sells")
+        if not is_buy and b20_amount_raw is None and usdc_amount_raw <= 0:
+            raise ValueError("Either b20_amount_raw or positive usdc_amount_raw is required for sells")
+        if not (0 <= slippage_tolerance_bps <= 5000):
+            raise ValueError("slippage_tolerance_bps must be in [0, 5000]")
 
         cfg = B20_EQUITY_CATALOG[symbol]
-        token_in = BASE_NATIVE_USDC if is_buy else cfg.token_address
-        token_out = cfg.token_address if is_buy else BASE_NATIVE_USDC
+        resolved_ts, resolved_fee_ppm = self.resolve_pool_params(
+            symbol,
+            tick_spacing=tick_spacing,
+            pool_fee_ppm=pool_fee_ppm,
+            live_rpc=live_rpc,
+        )
+        fee_bps_float = resolved_fee_ppm / 100.0
+        fee_bps_int = max(1, int(round(fee_bps_float)))
         recip = to_checksum_address(recipient)
 
-        # Venue 1: Direct Aerodrome Slipstream CLMM Pool
-        aero_impact = self._estimate_impact_bps(usdc_amount_raw, aerodrome_tvl_usd)
-        aero_fee = cfg.pool_fee_bps
-        aero_total_cost_bps = aero_impact + aero_fee
-        aero_exec_price = (
-            aerodrome_spot_usd * (1.0 + aero_total_cost_bps / 10_000.0)
-            if is_buy
-            else aerodrome_spot_usd * (1.0 - aero_total_cost_bps / 10_000.0)
-        )
-        aero_expected_b20 = int(((usdc_amount_raw / 1e6) / aero_exec_price) * (10**B20_DECIMALS))
-        aero_min_b20 = int(aero_expected_b20 * (10_000 - slippage_tolerance_bps) // 10_000)
+        if is_buy:
+            token_in = to_checksum_address(BASE_NATIVE_USDC)
+            token_out = to_checksum_address(cfg.token_address)
+            in_dec, out_dec = BASE_USDC_DECIMALS, B20_DECIMALS
+            notional_usd = usdc_amount_raw / float(10**BASE_USDC_DECIMALS)
+            impact_bps = self._estimate_impact_bps(notional_usd, aerodrome_tvl_usd)
+            total_cost_bps = impact_bps + fee_bps_float
+            eff_price = aerodrome_spot_usd * (1.0 + total_cost_bps / 10_000.0)
+
+            amount_in_raw = int(usdc_amount_raw)
+            expected_out_raw = max(1, int(((notional_usd / eff_price) * (10**B20_DECIMALS))))
+            min_out_raw = max(1, int((expected_out_raw * (10_000 - slippage_tolerance_bps)) // 10_000))
+            intent_usdc_raw = amount_in_raw
+            intent_b20_raw = min_out_raw
+        else:
+            token_in = to_checksum_address(cfg.token_address)
+            token_out = to_checksum_address(BASE_NATIVE_USDC)
+            in_dec, out_dec = B20_DECIMALS, BASE_USDC_DECIMALS
+            if b20_amount_raw is not None:
+                amount_in_raw = int(b20_amount_raw)
+                notional_usd = (amount_in_raw / float(10**B20_DECIMALS)) * aerodrome_spot_usd
+            else:
+                notional_usd = usdc_amount_raw / float(10**BASE_USDC_DECIMALS)
+                amount_in_raw = max(
+                    1,
+                    int(round((notional_usd / aerodrome_spot_usd) * (10**B20_DECIMALS))),
+                )
+            impact_bps = self._estimate_impact_bps(notional_usd, aerodrome_tvl_usd)
+            total_cost_bps = impact_bps + fee_bps_float
+            eff_price = aerodrome_spot_usd * (1.0 - total_cost_bps / 10_000.0)
+
+            expected_out_raw = max(
+                1,
+                int(((amount_in_raw / float(10**B20_DECIMALS)) * eff_price) * (10**BASE_USDC_DECIMALS)),
+            )
+            min_out_raw = max(1, int((expected_out_raw * (10_000 - slippage_tolerance_bps)) // 10_000))
+            intent_usdc_raw = min_out_raw
+            intent_b20_raw = amount_in_raw
 
         aero_raw_cd = (
             bytes.fromhex(SEL_AERODROME_EXACT_INPUT_SINGLE[2:])
@@ -133,11 +244,11 @@ class O1AerodromeSmartRouter:
                 [
                     abi_encode_address(token_in),
                     abi_encode_address(token_out),
-                    abi_encode_int256(100),  # tickSpacing = 100 on Base B20 CL pools
+                    abi_encode_int256(resolved_ts),
                     abi_encode_address(recip),
                     abi_encode_uint256(deadline),
-                    abi_encode_uint256(usdc_amount_raw),
-                    abi_encode_uint256(aero_min_b20),
+                    abi_encode_uint256(amount_in_raw),
+                    abi_encode_uint256(min_out_raw),
                     abi_encode_uint256(0),
                 ]
             )
@@ -150,79 +261,44 @@ class O1AerodromeSmartRouter:
             pool_address=to_checksum_address(cfg.aerodrome_cl_pool),
             symbol=symbol,
             is_buy=is_buy,
-            usdc_amount_raw=usdc_amount_raw,
+            tick_spacing=resolved_ts,
+            pool_fee_ppm=resolved_fee_ppm,
+            token_in=token_in,
+            token_out=token_out,
+            token_in_decimals=in_dec,
+            token_out_decimals=out_dec,
+            amount_in_raw=amount_in_raw,
+            expected_amount_out_raw=expected_out_raw,
+            min_amount_out_raw=min_out_raw,
+            usdc_amount_raw=intent_usdc_raw,
+            b20_amount_raw=intent_b20_raw,
             spot_price_usd=round(aerodrome_spot_usd, 6),
-            effective_execution_price_usd=round(aero_exec_price, 6),
-            price_impact_bps=aero_impact,
-            venue_fee_bps=aero_fee,
-            total_slippage_bps=min(slippage_tolerance_bps, aero_total_cost_bps + 8),
-            expected_b20_out_raw=aero_expected_b20,
-            min_b20_out_raw=aero_min_b20,
+            effective_execution_price_usd=round(eff_price, 6),
+            price_impact_bps=impact_bps,
+            venue_fee_bps=fee_bps_int,
+            total_slippage_bps=min(slippage_tolerance_bps, int(math.ceil(total_cost_bps)) + 8),
             router_calldata=aero_cd_hex,
             attributed_router_calldata=append_erc8021_suffix(aero_cd_hex, self.builder_code),
             builder_code=self.builder_code,
+            secondary_pool_reference=secondary_reference,
         )
 
-        # Venue 2: o1 Exchange Split-Liquidity Aggregator (splits across primary + secondary pool)
-        combined_tvl = aerodrome_tvl_usd * 1.28
-        o1_impact = max(1, self._estimate_impact_bps(usdc_amount_raw, combined_tvl) - 1)
-        o1_fee = max(3, cfg.pool_fee_bps - 1)
-        o1_total_cost_bps = o1_impact + o1_fee
-        o1_exec_price = (
-            aerodrome_spot_usd * (1.0 + o1_total_cost_bps / 10_000.0)
-            if is_buy
-            else aerodrome_spot_usd * (1.0 - o1_total_cost_bps / 10_000.0)
-        )
-        o1_expected_b20 = int(((usdc_amount_raw / 1e6) / o1_exec_price) * (10**B20_DECIMALS))
-        o1_min_b20 = int(o1_expected_b20 * (10_000 - slippage_tolerance_bps) // 10_000)
+        return quote_aero, [quote_aero]
 
-        o1_raw_cd = (
-            bytes.fromhex(SEL_O1_SWAP_EXACT_SINGLE[2:])
-            + abi_encode_words(
-                [
-                    abi_encode_address(token_in),
-                    abi_encode_address(token_out),
-                    abi_encode_address(recip),
-                    abi_encode_uint256(usdc_amount_raw),
-                    abi_encode_uint256(o1_min_b20),
-                    abi_encode_uint256(deadline),
-                ]
-            )
-        )
-        o1_cd_hex = "0x" + o1_raw_cd.hex()
 
-        quote_o1 = RouteQuote(
-            venue="o1_exchange_aggregator",
-            router_address=to_checksum_address(O1_AGGREGATOR_SETTLEMENT_ROUTER),
-            pool_address=to_checksum_address(cfg.secondary_pool),
-            symbol=symbol,
-            is_buy=is_buy,
-            usdc_amount_raw=usdc_amount_raw,
-            spot_price_usd=round(aerodrome_spot_usd, 6),
-            effective_execution_price_usd=round(o1_exec_price, 6),
-            price_impact_bps=o1_impact,
-            venue_fee_bps=o1_fee,
-            total_slippage_bps=min(slippage_tolerance_bps, o1_total_cost_bps + 6),
-            expected_b20_out_raw=o1_expected_b20,
-            min_b20_out_raw=o1_min_b20,
-            router_calldata=o1_cd_hex,
-            attributed_router_calldata=append_erc8021_suffix(o1_cd_hex, self.builder_code),
-            builder_code=self.builder_code,
-        )
-
-        quotes = [quote_o1, quote_aero]
-        best = max(quotes, key=lambda q: q.expected_b20_out_raw)
-        return best, quotes
+import math  # noqa: E402  (used above in ceil)
 
 
 class BankrAgentClient:
     """
-    Production connector for Bankr Agent API (`https://api.bankr.bot`).
+    Production connector for Bankr Agent API & Wallet API (`https://api.bankr.bot`).
 
     Enforces:
     1. Non-US Geofence (`HTTP 451` hard block if US/restricted).
     2. Cryptographic `AuditReceipt` must be `APPROVED` with valid `ERC-8021` calldata suffix.
-    3. API key loaded exclusively from `BANKR_API_KEY` env var (never hardcoded).
+    3. `walletTransactionPayload` conforms strictly to `https://docs.bankr.bot/wallet-api/submit`
+       (`SubmitRequest`: `{"transaction": {"to", "chainId", "value", "data"}, "description", "waitForConfirmation"}`).
+    4. API key loaded exclusively from `BANKR_API_KEY` env var (never hardcoded).
     """
 
     def __init__(
@@ -248,10 +324,12 @@ class BankrAgentClient:
         guard_contract_address: str,
         request_headers: Mapping[str, str] | None = None,
         client_ip: str | None = "127.0.0.1",
+        wait_for_confirmation: bool = True,
     ) -> dict[str, Any]:
         """
-        Construct both a Bankr Wallet API transaction submission envelope AND a Bankr Agent API
-        `POST /agent/prompt` structured request — strictly refusing unapproved or unattributed intents.
+        Construct both a Bankr Wallet API `POST /wallet/submit` `SubmitRequest` payload AND
+        a Bankr Agent API `POST /agent/prompt` structured request — strictly refusing unapproved
+        or unattributed intents.
         """
         comp = evaluate_request_compliance(
             path="/api/v1/bankr/execute",
@@ -272,41 +350,47 @@ class BankrAgentClient:
 
         action_word = "BUY" if audit_receipt.is_buy else "SELL"
         usdc_human = audit_receipt.usdc_amount_raw / 1_000_000.0
+        b20_human = (audit_receipt.b20_amount_raw or route_quote.b20_amount_raw) / 1e8
+        direction_desc = (
+            f"{usdc_human:.2f} USDC -> {route_quote.symbol}"
+            if audit_receipt.is_buy
+            else f"{b20_human:.6f} {route_quote.symbol} -> min {usdc_human:.2f} USDC"
+        )
         prompt_text = (
             f"[GuardedStock Mandate {audit_receipt.mandate_digest[:10]}] "
-            f"Execute non-custodial Base Mainnet {action_word} {usdc_human:.2f} USDC -> {route_quote.symbol} "
-            f"({audit_receipt.b20_token}) via {route_quote.venue} at quoted ${audit_receipt.quoted_price_usd:.4f} "
+            f"Execute non-custodial Base Mainnet {action_word} {direction_desc} "
+            f"({audit_receipt.b20_token}) via {route_quote.venue} (tickSpacing={route_quote.tick_spacing}) "
+            f"at quoted ${audit_receipt.quoted_price_usd:.4f} "
             f"(Chainlink Total-Return NAV ${audit_receipt.nav_price_usd:.4f}, spread {audit_receipt.nav_spread_bps:+d} bps) "
             f"with ERC-8021 Builder Code '{self.builder_code}'."
         )
 
         return {
             "agentPromptEndpoint": f"{self.api_base_url}/agent/prompt",
+            "agentJobStatusEndpointTemplate": f"{self.api_base_url}/agent/job/{{jobId}}",
             "walletSubmitEndpoint": f"{self.api_base_url}/wallet/submit",
             "authConfigured": self._get_api_key() is not None,
             "authEnvVar": self.api_key_env,
             "agentPromptPayload": {
                 "prompt": prompt_text,
-                "chainId": BASE_CHAIN_ID,
-                "metadata": {
-                    "app": "GuardedStock Agent",
-                    "builderCode": self.builder_code,
-                    "mandateDigest": audit_receipt.mandate_digest,
-                    "receiptHash": audit_receipt.receipt_hash,
-                    "venue": route_quote.venue,
-                },
             },
             "walletTransactionPayload": {
-                "chainId": BASE_CHAIN_ID,
-                "to": to_checksum_address(guard_contract_address),
-                "value": "0x0",
-                "data": audit_receipt.attributed_calldata,
-                "capabilities": {
-                    "dataSuffix": {
-                        "builderCode": self.builder_code,
-                        "verifiedTail": "0x80218021802180218021802180218021",
-                    }
+                "transaction": {
+                    "to": to_checksum_address(guard_contract_address),
+                    "chainId": BASE_CHAIN_ID,
+                    "value": "0",
+                    "data": audit_receipt.attributed_calldata,
                 },
+                "description": prompt_text,
+                "waitForConfirmation": wait_for_confirmation,
+            },
+            "erc8021Attribution": {
+                "builderCode": self.builder_code,
+                "verifiedTail": "0x80218021802180218021802180218021",
+                "mandateDigest": audit_receipt.mandate_digest,
+                "receiptHash": audit_receipt.receipt_hash,
+                "venue": route_quote.venue,
+                "tickSpacing": route_quote.tick_spacing,
             },
         }
 
@@ -324,6 +408,34 @@ class BankrAgentClient:
         req = urllib.request.Request(
             job_envelope["agentPromptEndpoint"],
             data=json.dumps(job_envelope["agentPromptPayload"]).encode("utf-8"),
+            headers={
+                "Content-Type": "application/json",
+                "X-API-Key": api_key,
+                "User-Agent": "GuardedStockAgent/1.0",
+            },
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=timeout_sec) as resp:
+            return {
+                "submitted": True,
+                "httpStatus": resp.status,
+                "response": json.loads(resp.read().decode("utf-8")),
+            }
+
+    def submit_wallet_transaction(self, job_envelope: dict[str, Any], timeout_sec: float = 15.0) -> dict[str, Any]:
+        """Submit `POST /wallet/submit` to `https://api.bankr.bot` when `BANKR_API_KEY` is configured."""
+        api_key = self._get_api_key()
+        if not api_key:
+            return {
+                "submitted": False,
+                "mode": "DRY_SIGNED_ENVELOPE_READY",
+                "reason": f"Set {self.api_key_env} in environment to submit raw tx via Bankr Wallet API.",
+                "payload": job_envelope["walletTransactionPayload"],
+            }
+
+        req = urllib.request.Request(
+            job_envelope["walletSubmitEndpoint"],
+            data=json.dumps(job_envelope["walletTransactionPayload"]).encode("utf-8"),
             headers={
                 "Content-Type": "application/json",
                 "X-API-Key": api_key,

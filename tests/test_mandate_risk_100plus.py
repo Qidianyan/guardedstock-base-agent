@@ -1,6 +1,6 @@
 """
 130+ Parameterized & Adversarial Risk-Control, EIP-712 Signature, Aave Rescue,
-Bankr × o1 Smart Routing, x402 Micropayment & Live HTTP Server Integration Tests.
+Bankr × Aerodrome Slipstream CL Routing, x402 Micropayment & Live HTTP Server Integration Tests.
 """
 
 from __future__ import annotations
@@ -36,7 +36,7 @@ from src.execution.mandate_guard import (
     sign_execution_intent,
     sign_mandate,
 )
-from src.execution.router_bankr_o1 import BankrAgentClient, O1AerodromeSmartRouter
+from src.execution.router_bankr_o1 import AerodromeSlipstreamRouter, BankrAgentClient
 from src.execution.x402_signal import (
     X402SignalGateway,
     create_signed_x402_payment_header,
@@ -702,18 +702,23 @@ def test_aave_auto_rescue_repay_restores_health_factor_with_erc8021(debt_usd: fl
 # Group 6: Bankr × o1 Smart Router, x402 Gateway & Live HTTP Server E2E Tests
 # ---------------------------------------------------------------------------
 
-def test_o1_vs_aerodrome_router_and_bankr_envelope_gating() -> None:
-    router = O1AerodromeSmartRouter()
+def test_aerodrome_cl_router_and_bankr_submit_request_gating() -> None:
+    router = AerodromeSlipstreamRouter()
     best, quotes = router.quote_venues(
         symbol="MSFTc",
         usdc_amount_raw=15_000_000,
         aerodrome_spot_usd=508.12,
-        aerodrome_tvl_usd=323_000.0,
+        aerodrome_tvl_usd=1_256_629.38,
         recipient=OWNER_ADDR,
         deadline=BASE_NOW + 600,
+        tick_spacing=10,
+        pool_fee_ppm=209,
     )
-    assert len(quotes) == 2
-    assert best.expected_b20_out_raw >= min(q.expected_b20_out_raw for q in quotes)
+    assert len(quotes) == 1
+    assert best.venue == "aerodrome_slipstream_cl"
+    assert best.tick_spacing == 10
+    assert best.pool_fee_ppm == 209
+    assert best.expected_b20_out_raw > 0
     assert has_valid_erc8021_suffix(best.attributed_router_calldata)
 
     engine = MandateGuardEngine()
@@ -746,7 +751,13 @@ def test_o1_vs_aerodrome_router_and_bankr_envelope_gating() -> None:
         guard_contract_address=engine.verifying_contract,
         request_headers={"CF-IPCountry": "SG"},
     )
-    assert job["walletTransactionPayload"]["data"].endswith(ERC8021_MAGIC_SUFFIX_HEX[2:])
+    tx_payload = job["walletTransactionPayload"]
+    assert "transaction" in tx_payload
+    assert "capabilities" not in tx_payload
+    assert tx_payload["transaction"]["chainId"] == 8453
+    assert tx_payload["transaction"]["value"] == "0"
+    assert tx_payload["transaction"]["data"].endswith(ERC8021_MAGIC_SUFFIX_HEX[2:])
+    assert tx_payload["waitForConfirmation"] is True
 
     # Bankr MUST refuse US headers even on an already-approved receipt!
     with pytest.raises(PermissionError, match="HTTP 451"):
@@ -839,6 +850,277 @@ def test_live_http_server_e2e_terminal_and_451_and_402() -> None:
         with pytest.raises(urllib.error.HTTPError) as exc_info:
             urllib.request.urlopen(req_us, timeout=5)
         assert exc_info.value.code == 451
+        exc_info.value.close()
     finally:
         httpd.shutdown()
         httpd.server_close()
+        thread.join(timeout=2)
+
+
+def test_sell_direction_b20_decimals_and_daily_buy_cap_exemption() -> None:
+    from src.base_b20.constants import B20_EQUITY_CATALOG, BASE_NATIVE_USDC
+    from src.execution.mandate_guard import sign_execution_intent
+
+    router = AerodromeSlipstreamRouter()
+    sell_b20_raw = 25_000_000  # 0.25 NVDAc (8 decimals)
+    best, _ = router.quote_venues(
+        symbol="NVDAc",
+        usdc_amount_raw=0,
+        aerodrome_spot_usd=156.45,
+        aerodrome_tvl_usd=11_208_746.15,
+        recipient=OWNER_ADDR,
+        deadline=BASE_NOW + 600,
+        is_buy=False,
+        b20_amount_raw=sell_b20_raw,
+        tick_spacing=10,
+        pool_fee_ppm=338,
+    )
+    assert best.is_buy is False
+    assert best.token_in.lower() == B20_EQUITY_CATALOG["NVDAc"].token_address.lower()
+    assert best.token_out.lower() == BASE_NATIVE_USDC.lower()
+    assert best.token_in_decimals == 8
+    assert best.token_out_decimals == 6
+    assert best.amount_in_raw == sell_b20_raw
+    # 0.25 * $156.45 ≈ 39.11 USDC (6 decimals ~ 39_000_000)
+    assert 35_000_000 < best.min_amount_out_raw < 42_000_000
+    assert best.tick_spacing == 10
+
+    # Verify Aerodrome exactInputSingle calldata words encode exact B20 amountIn and 6-dec USDC minOut
+    raw_hex = best.router_calldata.removeprefix("0x")
+    assert raw_hex[:8] == "a026383e"
+    assert int(raw_hex[8 + 2 * 64 : 8 + 3 * 64], 16) == 10
+    assert int(raw_hex[8 + 5 * 64 : 8 + 6 * 64], 16) == sell_b20_raw
+    assert int(raw_hex[8 + 6 * 64 : 8 + 7 * 64], 16) == best.min_amount_out_raw
+
+    # Exhaust buyer's daily buy budget completely and prove sell still succeeds & does not mutate daily spend!
+    engine = MandateGuardEngine()
+    m, m_sig, buy_intent, _ = _make_fixture(
+        symbol="NVDAc",
+        router=best.router_address,
+        nav_price_e8=155_9600_0000,
+        quoted_price_e8=156_4500_0000,
+        is_buy=True,
+    )
+    day_bucket = BASE_NOW // 86_400
+    engine.daily_usdc_spent[(OWNER_ADDR.lower(), day_bucket)] = m.max_daily_spend_usdc
+
+    sell_intent = ExecutionIntentData(
+        mandate_digest=buy_intent.mandate_digest,
+        b20_token=buy_intent.b20_token,
+        nav_feed=buy_intent.nav_feed,
+        router=best.router_address,
+        is_buy=False,
+        usdc_amount=best.min_amount_out_raw,
+        min_out_or_max_in=sell_b20_raw,
+        quoted_price_e8=156_4500_0000,
+        slippage_bps=25,
+        deadline=BASE_NOW + 600,
+        intent_nonce=404,
+    )
+    sell_sig = sign_execution_intent(sell_intent, AGENT_SK)
+    sell_receipt = engine.evaluate_and_build(
+        mandate=m,
+        owner_mandate_sig=m_sig,
+        intent=sell_intent,
+        agent_intent_sig=sell_sig,
+        router_calldata=best.router_calldata,
+        nav_price_e8=155_9600_0000,
+        oracle_updated_at=BASE_NOW - 30,
+        oracle_paused=False,
+        token_multiplier_wad=WAD_PRECISION,
+        registry_multiplier_wad=WAD_PRECISION,
+        request_headers={"CF-IPCountry": "SG"},
+        now_ts=BASE_NOW,
+    )
+    assert sell_receipt.decision == "APPROVED"
+    assert sell_receipt.http_status == 200
+    assert engine.daily_usdc_spent[(OWNER_ADDR.lower(), day_bucket)] == m.max_daily_spend_usdc
+
+
+def test_untrusted_nav_feed_and_post_fill_slippage_guards() -> None:
+    from src.execution.mandate_guard import sign_execution_intent
+
+    engine = MandateGuardEngine()
+    router = AerodromeSlipstreamRouter()
+    best, _ = router.quote_venues(
+        symbol="MSTRc",
+        usdc_amount_raw=20_000_000,
+        aerodrome_spot_usd=85.74,
+        aerodrome_tvl_usd=1_974_219.83,
+        recipient=OWNER_ADDR,
+        deadline=BASE_NOW + 600,
+        tick_spacing=10,
+        pool_fee_ppm=348,
+    )
+    m, m_sig, base_intent, _ = _make_fixture(
+        symbol="MSTRc",
+        router=best.router_address,
+        nav_price_e8=85_8100_0000,
+        quoted_price_e8=85_7400_0000,
+    )
+
+    # 1. Fake navFeed MUST be rejected even when signed by agent
+    fake_feed_intent = ExecutionIntentData(
+        mandate_digest=base_intent.mandate_digest,
+        b20_token=base_intent.b20_token,
+        nav_feed="0x1111111111111111111111111111111111111111",
+        router=base_intent.router,
+        is_buy=True,
+        usdc_amount=20_000_000,
+        min_out_or_max_in=best.min_amount_out_raw,
+        quoted_price_e8=85_7400_0000,
+        slippage_bps=25,
+        deadline=BASE_NOW + 600,
+        intent_nonce=501,
+    )
+    fake_feed_sig = sign_execution_intent(fake_feed_intent, AGENT_SK)
+    fake_res = engine.evaluate_and_build(
+        mandate=m,
+        owner_mandate_sig=m_sig,
+        intent=fake_feed_intent,
+        agent_intent_sig=fake_feed_sig,
+        router_calldata=best.router_calldata,
+        nav_price_e8=85_8100_0000,
+        oracle_updated_at=BASE_NOW - 20,
+        oracle_paused=False,
+        token_multiplier_wad=WAD_PRECISION,
+        registry_multiplier_wad=WAD_PRECISION,
+        request_headers={"CF-IPCountry": "SG"},
+        now_ts=BASE_NOW,
+    )
+    assert fake_res.decision == "BLOCKED"
+    assert fake_res.violation_code == "NAV_FEED_MISMATCH"
+
+    # 2. Honest pre-quote but terrible settled fill deltas -> blocked post-fill
+    bad_fill_intent = ExecutionIntentData(
+        mandate_digest=base_intent.mandate_digest,
+        b20_token=base_intent.b20_token,
+        nav_feed=base_intent.nav_feed,
+        router=base_intent.router,
+        is_buy=True,
+        usdc_amount=20_000_000,
+        min_out_or_max_in=1,
+        quoted_price_e8=85_7400_0000,
+        slippage_bps=25,
+        deadline=BASE_NOW + 600,
+        intent_nonce=502,
+    )
+    bad_fill_sig = sign_execution_intent(bad_fill_intent, AGENT_SK)
+    bad_fill_res = engine.evaluate_and_build(
+        mandate=m,
+        owner_mandate_sig=m_sig,
+        intent=bad_fill_intent,
+        agent_intent_sig=bad_fill_sig,
+        router_calldata=best.router_calldata,
+        nav_price_e8=85_8100_0000,
+        oracle_updated_at=BASE_NOW - 20,
+        oracle_paused=False,
+        token_multiplier_wad=WAD_PRECISION,
+        registry_multiplier_wad=WAD_PRECISION,
+        settled_usdc_delta=20_000_000,
+        settled_b20_delta=20_000_000,  # $100/MSTRc -> +16.5% actual premium!
+        request_headers={"CF-IPCountry": "SG"},
+        now_ts=BASE_NOW,
+    )
+    assert bad_fill_res.decision == "BLOCKED"
+    assert bad_fill_res.violation_code in {"NAV_PREMIUM_EXCEEDED", "ACTUAL_SLIPPAGE_EXCEEDED"}
+
+
+def test_server_input_validation_and_malformed_http_payloads() -> None:
+    import contextlib
+    import gc
+    import http.client
+    from src.server import MAX_REQUEST_BODY_BYTES, GuardedStockApplication, create_http_handler
+
+    app = GuardedStockApplication()
+    httpd = ThreadingHTTPServer(("127.0.0.1", 0), create_http_handler(app))
+    port = httpd.server_address[1]
+    t = threading.Thread(target=httpd.serve_forever, daemon=True)
+    t.start()
+
+    def _post_raw(path: str, raw_bytes: bytes) -> tuple[int, dict[str, Any]]:
+        with contextlib.closing(http.client.HTTPConnection("127.0.0.1", port, timeout=5)) as conn:
+            conn.request(
+                "POST",
+                path,
+                body=raw_bytes,
+                headers={
+                    "Content-Type": "application/json",
+                    "Connection": "close",
+                    "X-Geo-Country": "SG",
+                },
+            )
+            with conn.getresponse() as resp:
+                body = json.loads(resp.read().decode("utf-8"))
+                return resp.status, body
+
+    try:
+        bad_payloads = [
+            b'{"symbol": "MSTRc", "usdcAmount": -20}',
+            b'{"symbol": "MSTRc", "usdcAmount": "abc"}',
+            b'{"symbol": "MSTRc", "usdcAmount": true}',
+            b'{"symbol": "MSTRc", "usdcAmount": NaN}',
+            b'{"symbol": "MSTRc", "usdcAmount": Infinity}',
+            b'{"symbol": "MSTRc", "usdcAmount": 20, "overrideDexPriceUsd": -5}',
+            b'{"symbol": "MSTRc", "usdcAmount": 20, "overrideDexPriceUsd": NaN}',
+            b'{"symbol": "MSTRc", "usdcAmount": 20, "maxSlippageBps": -1}',
+            b'{"symbol": "MSTRc", "isBuy": false, "b20Amount": -1}',
+            b'["not-an-object"]',
+            b'{malformed json',
+        ]
+        for raw in bad_payloads:
+            st, body = _post_raw("/api/v1/execute/simulate-mandate", raw)
+            assert st in (400, 422), f"Expected 400/422 for {raw!r}, got {st}: {body}"
+            assert "error" in body
+
+        # Invalid Aave health factor / debt inputs
+        for raw in [
+            b'{"totalDebtUsd": -100}',
+            b'{"liquidationThresholdBps": 20000}',
+            b'{"totalCollateralUsd": "NaN"}',
+            b'{"minHealthFactor": 0}',
+        ]:
+            st, body = _post_raw("/api/v1/aave/rescue", raw)
+            assert st in (400, 422), f"Expected 400/422 for aave {raw!r}, got {st}: {body}"
+
+        # Oversize payload (>65536 bytes) -> HTTP 413 cleanly without crashing
+        oversized = b'{"symbol": "MSTRc", "pad": "' + (b"x" * (MAX_REQUEST_BODY_BYTES + 128)) + b'"}'
+        st_big, body_big = _post_raw("/api/v1/execute/simulate-mandate", oversized)
+        assert st_big == 413
+        assert body_big["code"] == "PAYLOAD_TOO_LARGE"
+    finally:
+        httpd.shutdown()
+        httpd.server_close()
+        t.join(timeout=2)
+        gc.collect()
+
+
+def test_deployment_artifact_and_deploy_script_safety() -> None:
+    import os
+    import subprocess
+    from pathlib import Path
+
+    code_root = Path(__file__).resolve().parents[1]
+    dep_file = code_root / "data" / "deployment_local_evm.json"
+    assert dep_file.is_file(), "Missing deployment_local_evm.json artifact"
+    dep = json.loads(dep_file.read_text(encoding="utf-8"))
+    assert dep["network"] == "local-evm"
+    assert dep["chainId"] == 8453
+    assert dep["contractAddress"].startswith("0x") and len(dep["contractAddress"]) == 42
+    assert dep["erc8021SuffixVerifiedOnEvm"] is True
+    assert len(dep["trustedNavFeeds"]) == 7
+    assert int(dep["gasUsed"]) > 100_000
+
+    # Live deployment script MUST fail loudly if credentials are absent instead of faking a deployment
+    clean_env = {k: v for k, v in os.environ.items() if k not in {"DEPLOYER_PRIVATE_KEY", "PRIVATE_KEY", "BASE_SEPOLIA_RPC_URL", "BASE_RPC_URL"}}
+    proc = subprocess.run(
+        ["node", "scripts/deploy.mjs", "--network", "base-sepolia"],
+        cwd=str(code_root),
+        env=clean_env,
+        capture_output=True,
+        text=True,
+        timeout=15,
+    )
+    assert proc.returncode != 0
+    combined = (proc.stdout + proc.stderr)
+    assert "DEPLOYER_PRIVATE_KEY" in combined or "PRIVATE_KEY" in combined

@@ -6,7 +6,7 @@
     theme: "parchment",
     stocksBySymbol: {},
     snapshot: null,
-    selectedSymbol: "MSFTc",
+    selectedSymbol: "MSTRc",
   };
 
   const els = {
@@ -23,6 +23,7 @@
     tbody: document.getElementById("b20-tbody"),
     form: document.getElementById("mandate-form"),
     fSymbol: document.getElementById("f-symbol"),
+    fSide: document.getElementById("f-side"),
     fUsdc: document.getElementById("f-usdc"),
     fMaxSingle: document.getElementById("f-max-single"),
     fMaxPrem: document.getElementById("f-max-prem"),
@@ -100,14 +101,19 @@
       }
     });
 
+    if (!state.stocksBySymbol[state.selectedSymbol] && data.stocks && data.stocks[0]) {
+      state.selectedSymbol = data.stocks[0].symbol;
+      els.fSymbol.value = state.selectedSymbol;
+    }
+
     els.proofBlock.textContent = "#" + Number(data.block_number).toLocaleString("en-US");
     els.kpiTvl.textContent = formatUsd(totalTvl, 0);
     if (minSpreadSym) {
       const sign = minSpread >= 0 ? "+" : "";
-      els.kpiDiscount.textContent = sign + minSpread.toFixed(1) + " bps (" + minSpreadSym + ")";
+      els.kpiDiscount.textContent = sign + minSpread.toFixed(2) + " bps (" + minSpreadSym + ")";
       els.kpiDiscountSub.textContent =
         minSpread <= 0
-          ? "Trading below Chainlink Total-Return NAV on Aerodrome"
+          ? "Trading below Chainlink Total-Return NAV on Aerodrome (tickSpacing=10)"
           : "Tight institutional spread vs Chainlink Total-Return NAV";
     }
 
@@ -115,14 +121,14 @@
       .map(function (st) {
         const spreadSign = st.nav_spread_bps >= 0 ? "+" : "";
         const spreadClass =
-          st.nav_spread_bps <= -10
+          st.nav_spread_bps <= -5
             ? "text-green"
             : st.nav_spread_bps > 120
             ? "text-red"
             : "text-amber";
 
         let badgeClass = "badge-amber";
-        if (st.regime_signal === "DISCOUNT_ALPHA_CAPTURE") badgeClass = "badge-green";
+        if (st.regime_signal === "DISCOUNT_ALPHA_CAPTURE" || st.nav_spread_bps <= -5) badgeClass = "badge-green";
         if (st.regime_signal === "HIGH_PREMIUM_GUARD_BLOCK" || st.oracle_paused) badgeClass = "badge-red";
 
         const isSel = st.symbol === state.selectedSymbol ? "selected-row" : "";
@@ -175,14 +181,15 @@
 
   async function submitMandateSimulation(evt) {
     if (evt) evt.preventDefault();
+    const isBuy = !els.fSide || els.fSide.value !== "sell";
     const body = {
       symbol: els.fSymbol.value,
+      isBuy: isBuy,
       usdcAmount: Number(els.fUsdc.value),
       maxSingleTradeUsdc: Number(els.fMaxSingle.value),
       maxNavPremiumBps: Number(els.fMaxPrem.value),
       overrideDexPriceUsd: els.fDexOverride.value ? Number(els.fDexOverride.value) : null,
       aaveHealthFactor: Number(els.fAaveHf.value),
-      isBuy: true,
     };
 
     const resp = await fetch("/api/v1/execute/simulate-mandate", {
@@ -207,16 +214,26 @@
       return;
     }
 
+    if (resp.status === 400 || resp.status === 422) {
+      els.mandateReceipt.className = "receipt-box blocked";
+      els.mandateReceipt.innerHTML =
+        '<div class="receipt-headline text-red">HTTP ' + resp.status + " INPUT VALIDATION REJECTED</div>" +
+        "<div><strong>Field:</strong> " + escapeHtml(data.field || "request") + "</div>" +
+        "<div><strong>Reason:</strong> " + escapeHtml(data.error || "Invalid input") + "</div>";
+      return;
+    }
+
     const r = data.receipt || {};
     if (r.decision === "APPROVED") {
       const route = data.selectedRoute || {};
       const bankr = data.bankrEnvelope || {};
+      const sideWord = r.is_buy ? "BUY" : "SELL";
       els.mandateReceipt.className = "receipt-box approved";
       els.mandateReceipt.innerHTML =
-        '<div class="receipt-headline text-green">MANDATE APPROVED · EIP-712 VERIFIED · ERC-8021 ATTRIBUTED</div>' +
-        "<div><strong>Selected Route:</strong> " + escapeHtml(route.venue) + " (Router " + escapeHtml(shortAddr(route.router_address)) + ")</div>" +
+        '<div class="receipt-headline text-green">MANDATE APPROVED (' + sideWord + ") · EIP-712 · ERC-8021 ATTRIBUTED</div>" +
+        "<div><strong>Selected Route:</strong> " + escapeHtml(route.venue) + " (tickSpacing=" + escapeHtml(route.tick_spacing) + ", Router " + escapeHtml(shortAddr(route.router_address)) + ")</div>" +
         "<div><strong>NAV Spread:</strong> " + (r.nav_spread_bps >= 0 ? "+" : "") + r.nav_spread_bps + " bps (DEX $" + r.quoted_price_usd + " vs Chainlink NAV $" + r.nav_price_usd + ")</div>" +
-        "<div><strong>Receipt Hash:</strong> " + escapeHtml(shortAddr(r.receipt_hash)) + " · <strong>Bankr Endpoint:</strong> " + escapeHtml(bankr.agentPromptEndpoint || "") + "</div>" +
+        "<div><strong>Receipt Hash:</strong> " + escapeHtml(shortAddr(r.receipt_hash)) + " · <strong>Bankr Submit:</strong> " + escapeHtml(bankr.walletSubmitEndpoint || "") + "</div>" +
         '<div class="calldata-pre">' + highlightErc8021Calldata(r.attributed_calldata) + "</div>";
     } else {
       els.mandateReceipt.className = "receipt-box blocked";
@@ -271,6 +288,13 @@
         "<div>" + escapeHtml(data.message) + "</div>";
       return;
     }
+    if (resp.status === 400 || resp.status === 422) {
+      els.aaveOutput.className = "receipt-box blocked";
+      els.aaveOutput.innerHTML =
+        '<div class="receipt-headline text-red">HTTP ' + resp.status + " INVALID INPUT</div>" +
+        "<div>" + escapeHtml(data.error || "Invalid input") + "</div>";
+      return;
+    }
 
     const plan = data.rescuePlan || {};
     if (plan.rescueTriggered) {
@@ -281,7 +305,7 @@
         "x → " +
         Number(plan.projectedPostHealthFactor).toFixed(3) +
         "x</div>" +
-        "<div><strong>Repay Amount:</strong> $" + Number(plan.repayUsdcFormatted).toFixed(2) + " USDC (" + plan.repayUsdcRaw + " raw)</div>" +
+        "<div><strong>Repay Amount:</strong> $" + Number(plan.repayUsdcFormatted).toFixed(2) + " USDC (" + plan.repayUsdcRaw + " raw · nonce #" + plan.intentNonce + ")</div>" +
         '<div class="calldata-pre">' + highlightErc8021Calldata(plan.attributedCalldata) + "</div>";
     } else {
       els.aaveOutput.className = "receipt-box";
@@ -333,11 +357,12 @@
       if (preset === "discount_pass") {
         state.country = "SG";
         els.geoSelect.value = "SG";
+        if (els.fSide) els.fSide.value = "buy";
         updateBannerUI();
-        selectSymbol("MSFTc");
-        const st = state.stocksBySymbol["MSFTc"];
+        selectSymbol("MSTRc");
+        const st = state.stocksBySymbol["MSTRc"];
         if (st) {
-          els.fDexOverride.value = (st.chainlink_total_return_nav_usd * 0.9965).toFixed(2);
+          els.fDexOverride.value = st.aerodrome_dex_price_usd.toFixed(2);
         }
         els.fUsdc.value = "15.0";
         els.fMaxSingle.value = "25.0";
@@ -347,10 +372,11 @@
       } else if (preset === "weekend_spike_block") {
         state.country = "SG";
         els.geoSelect.value = "SG";
+        if (els.fSide) els.fSide.value = "buy";
         updateBannerUI();
         selectSymbol("NVDAc");
         const st = state.stocksBySymbol["NVDAc"];
-        const baseNav = st ? st.chainlink_total_return_nav_usd : 160.0;
+        const baseNav = st ? st.chainlink_total_return_nav_usd : 155.96;
         els.fDexOverride.value = (baseNav * 1.034).toFixed(2);
         els.fUsdc.value = "18.0";
         els.fMaxPrem.value = "120";

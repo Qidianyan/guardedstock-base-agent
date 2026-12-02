@@ -58,7 +58,10 @@ interface IAaveV3Pool {
  * @title StockGuardMandate
  * @notice Non-custodial EIP-712 Spend, NAV Spread & Aave V3 Health Factor Guardrail
  *         for Coinbase B20 Tokenized Equities on Base Mainnet (Chain ID 8453).
- * @dev    Natively compatible with ERC-8021 Builder Code calldata suffixes (0x8021...).
+ * @dev    Enforces on-chain trusted b20Token -> Chainlink navFeed registry, post-swap
+ *         actual execution price verification from settled token balance deltas,
+ *         sell-path exposure de-risking without daily buy cap lockouts, approve(0) cleanup,
+ *         Aave rescue nonce replay protection, and ERC-8021 Builder Code attribution.
  */
 contract StockGuardMandate {
     address public constant COINBASE_ORACLE_REGISTRY = 0x3f3E8cf41cdd3b1D118c16471aB0113DfDDd5CaD;
@@ -66,6 +69,7 @@ contract StockGuardMandate {
     address public constant AAVE_V3_POOL = 0xA238Dd80C259a72e81d7e4664a9801593F98d1c5;
 
     uint256 public constant BPS_DENOMINATOR = 10_000;
+    uint256 public constant PRICE_E8_SCALE = 1e8;
     uint256 public constant WAD = 1e18;
     bytes16 public constant ERC8021_MAGIC_MARKER = 0x80218021802180218021802180218021;
     uint256 private constant SECP256K1N_HALF =
@@ -98,6 +102,7 @@ contract StockGuardMandate {
     mapping(address => mapping(uint256 => bool)) public usedIntentNonces;
     mapping(address => mapping(uint256 => uint256)) public dailyUsdcSpent;
     mapping(address => bool) public approvedRouters;
+    mapping(address => address) public trustedNavFeeds;
 
     uint256 private _unlocked = 1;
 
@@ -120,8 +125,8 @@ contract StockGuardMandate {
         address navFeed;
         address router;
         bool isBuy;
-        uint256 usdcAmount;
-        uint256 minOutOrMaxIn;
+        uint256 usdcAmount;     // Buy: exact USDC spent (6 dec); Sell: minimum USDC expected out (6 dec)
+        uint256 minOutOrMaxIn;  // Buy: minimum B20 expected out (8 dec); Sell: exact B20 sold in (8 dec)
         uint256 quotedPriceE8;
         uint256 slippageBps;
         uint256 deadline;
@@ -130,6 +135,10 @@ contract StockGuardMandate {
 
     error ReentrancyLocked();
     error UnauthorizedCaller();
+    error InvalidAddress();
+    error ArrayLengthMismatch();
+    error ZeroAmount();
+    error InvalidQuotedPrice();
     error InvalidSignature();
     error MandateExpired(uint256 validUntil, uint256 currentTimestamp);
     error MandateRevokedError(address owner, uint256 nonce);
@@ -137,9 +146,12 @@ contract StockGuardMandate {
     error IntentNonceUsed(address owner, uint256 intentNonce);
     error MandateDigestMismatch(bytes32 expected, bytes32 provided);
     error RouterNotApproved(address router);
+    error NavFeedNotRegistered(address b20Token);
+    error NavFeedMismatch(address expected, address provided);
     error SingleTradeCapExceeded(uint256 requestedUsdc, uint256 maxSingleTradeUsdc);
     error DailySpendCapExceeded(uint256 projectedDailyUsdc, uint256 maxDailySpendUsdc);
     error SlippageCapExceeded(uint256 slippageBps, uint256 maxSlippageBps);
+    error ActualSlippageExceeded(uint256 actualPriceE8, uint256 quotedPriceE8, uint256 allowedSlippageBps);
     error OraclePausedCorporateAction(address b20Token);
     error InvalidNavOracleAnswer(int256 answer);
     error StaleNavOracle(uint256 updatedAt, uint256 currentTimestamp, uint256 maxStaleness);
@@ -149,8 +161,10 @@ contract StockGuardMandate {
     error AavePositionHealthyNoRescueNeeded(uint256 currentHfWad, uint256 minHfWad);
     error RouterExecutionFailed();
     error InsufficientSwapOutput(uint256 actualOut, uint256 minRequiredOut);
+    error TokenOperationFailed(address token);
 
     event RouterApprovalUpdated(address indexed router, bool approved);
+    event NavFeedUpdated(address indexed b20Token, address indexed navFeed);
     event MandateRevoked(address indexed owner, uint256 indexed nonce);
     event GuardedSwapExecuted(
         address indexed owner,
@@ -184,8 +198,12 @@ contract StockGuardMandate {
         address _registryOverride,
         address _usdcOverride,
         address _aavePoolOverride,
-        address[] memory initialRouters
+        address[] memory initialRouters,
+        address[] memory initialB20Tokens,
+        address[] memory initialNavFeeds
     ) {
+        if (initialB20Tokens.length != initialNavFeeds.length) revert ArrayLengthMismatch();
+
         governance = msg.sender;
         registryOverride = _registryOverride == address(0) ? COINBASE_ORACLE_REGISTRY : _registryOverride;
         usdcOverride = _usdcOverride == address(0) ? BASE_USDC : _usdcOverride;
@@ -199,15 +217,42 @@ contract StockGuardMandate {
         );
 
         for (uint256 i = 0; i < initialRouters.length; i++) {
+            if (initialRouters[i] == address(0)) revert InvalidAddress();
             approvedRouters[initialRouters[i]] = true;
             emit RouterApprovalUpdated(initialRouters[i], true);
+        }
+
+        for (uint256 i = 0; i < initialB20Tokens.length; i++) {
+            if (initialB20Tokens[i] == address(0) || initialB20Tokens[i] == usdcOverride || initialNavFeeds[i] == address(0)) {
+                revert InvalidAddress();
+            }
+            trustedNavFeeds[initialB20Tokens[i]] = initialNavFeeds[i];
+            emit NavFeedUpdated(initialB20Tokens[i], initialNavFeeds[i]);
         }
     }
 
     function setRouterApproval(address router, bool approved) external {
         if (msg.sender != governance) revert UnauthorizedCaller();
+        if (approved && router == address(0)) revert InvalidAddress();
         approvedRouters[router] = approved;
         emit RouterApprovalUpdated(router, approved);
+    }
+
+    function setNavFeed(address b20Token, address navFeed) external {
+        if (msg.sender != governance) revert UnauthorizedCaller();
+        if (b20Token == address(0) || b20Token == usdcOverride) revert InvalidAddress();
+        trustedNavFeeds[b20Token] = navFeed;
+        emit NavFeedUpdated(b20Token, navFeed);
+    }
+
+    function setNavFeedsBatch(address[] calldata b20Tokens, address[] calldata navFeeds) external {
+        if (msg.sender != governance) revert UnauthorizedCaller();
+        if (b20Tokens.length != navFeeds.length) revert ArrayLengthMismatch();
+        for (uint256 i = 0; i < b20Tokens.length; i++) {
+            if (b20Tokens[i] == address(0) || b20Tokens[i] == usdcOverride) revert InvalidAddress();
+            trustedNavFeeds[b20Tokens[i]] = navFeeds[i];
+            emit NavFeedUpdated(b20Tokens[i], navFeeds[i]);
+        }
     }
 
     function revokeMandate(uint256 nonce) external {
@@ -295,6 +340,51 @@ contract StockGuardMandate {
         return recovered != address(0) && recovered == expectedSigner;
     }
 
+    function _safeTransfer(address token, address to, uint256 value) internal {
+        (bool ok, bytes memory ret) = token.call(
+            abi.encodeWithSelector(IERC20Minimal.transfer.selector, to, value)
+        );
+        if (!ok || (ret.length > 0 && !abi.decode(ret, (bool)))) {
+            revert TokenOperationFailed(token);
+        }
+    }
+
+    function _safeTransferFrom(address token, address from, address to, uint256 value) internal {
+        (bool ok, bytes memory ret) = token.call(
+            abi.encodeWithSelector(IERC20Minimal.transferFrom.selector, from, to, value)
+        );
+        if (!ok || (ret.length > 0 && !abi.decode(ret, (bool)))) {
+            revert TokenOperationFailed(token);
+        }
+    }
+
+    function _safeApprove(address token, address spender, uint256 value) internal {
+        (bool ok, bytes memory ret) = token.call(
+            abi.encodeWithSelector(IERC20Minimal.approve.selector, spender, value)
+        );
+        bool succeeded = ok && (ret.length == 0 || abi.decode(ret, (bool)));
+        if (!succeeded && value > 0) {
+            // Standard USDT-style reset to 0 before setting a non-zero allowance
+            (bool okZero, bytes memory retZero) = token.call(
+                abi.encodeWithSelector(IERC20Minimal.approve.selector, spender, 0)
+            );
+            if (!okZero || (retZero.length > 0 && !abi.decode(retZero, (bool)))) {
+                revert TokenOperationFailed(token);
+            }
+            (ok, ret) = token.call(
+                abi.encodeWithSelector(IERC20Minimal.approve.selector, spender, value)
+            );
+            succeeded = ok && (ret.length == 0 || abi.decode(ret, (bool)));
+        }
+        if (!succeeded) revert TokenOperationFailed(token);
+    }
+
+    function _tokenScale(address token) internal view returns (uint256) {
+        uint8 dec = IERC20Minimal(token).decimals();
+        if (dec > 18) revert TokenOperationFailed(token);
+        return 10 ** uint256(dec);
+    }
+
     function validateTradeGuardrails(
         StockMandate calldata m,
         ExecutionIntent calldata intent
@@ -314,13 +404,21 @@ contract StockGuardMandate {
         if (usedIntentNonces[m.owner][intent.intentNonce]) revert IntentNonceUsed(m.owner, intent.intentNonce);
         if (!approvedRouters[intent.router]) revert RouterNotApproved(intent.router);
 
-        if (intent.usdcAmount > m.maxSingleTradeUsdc) {
-            revert SingleTradeCapExceeded(intent.usdcAmount, m.maxSingleTradeUsdc);
-        }
-        uint256 dayBucket = block.timestamp / 1 days;
-        uint256 projectedSpend = dailyUsdcSpent[m.owner][dayBucket] + intent.usdcAmount;
-        if (projectedSpend > m.maxDailySpendUsdc) {
-            revert DailySpendCapExceeded(projectedSpend, m.maxDailySpendUsdc);
+        if (intent.usdcAmount == 0) revert ZeroAmount();
+        if (!intent.isBuy && intent.minOutOrMaxIn == 0) revert ZeroAmount();
+        if (intent.quotedPriceE8 == 0) revert InvalidQuotedPrice();
+
+        // Buy exposure caps only apply to buys (isBuy == true); sells reduce equity exposure
+        // and must NEVER be blocked or accumulated into daily buy spend budgets.
+        if (intent.isBuy) {
+            if (intent.usdcAmount > m.maxSingleTradeUsdc) {
+                revert SingleTradeCapExceeded(intent.usdcAmount, m.maxSingleTradeUsdc);
+            }
+            uint256 dayBucket = block.timestamp / 1 days;
+            uint256 projectedSpend = dailyUsdcSpent[m.owner][dayBucket] + intent.usdcAmount;
+            if (projectedSpend > m.maxDailySpendUsdc) {
+                revert DailySpendCapExceeded(projectedSpend, m.maxDailySpendUsdc);
+            }
         }
         if (intent.slippageBps > m.maxSlippageBps) {
             revert SlippageCapExceeded(intent.slippageBps, m.maxSlippageBps);
@@ -335,8 +433,15 @@ contract StockGuardMandate {
         }
 
         {
-            (, int256 answer, , uint256 updatedAt, ) = IChainlinkAggregatorV3(intent.navFeed).latestRoundData();
-            if (answer <= 0) revert InvalidNavOracleAnswer(answer);
+            address officialFeed = trustedNavFeeds[intent.b20Token];
+            if (officialFeed == address(0)) revert NavFeedNotRegistered(intent.b20Token);
+            if (intent.navFeed != officialFeed) revert NavFeedMismatch(officialFeed, intent.navFeed);
+
+            (uint80 roundId, int256 answer, , uint256 updatedAt, uint80 answeredInRound) =
+                IChainlinkAggregatorV3(officialFeed).latestRoundData();
+            if (answer <= 0 || updatedAt == 0 || answeredInRound < roundId) {
+                revert InvalidNavOracleAnswer(answer);
+            }
             if (block.timestamp > updatedAt && (block.timestamp - updatedAt) > m.maxOracleStalenessSec) {
                 revert StaleNavOracle(updatedAt, block.timestamp, m.maxOracleStalenessSec);
             }
@@ -360,44 +465,91 @@ contract StockGuardMandate {
     function _settleRouterSwap(
         address ownerAddr,
         ExecutionIntent calldata intent,
+        uint256 navPriceE8,
+        int256 maxNavPremiumBps,
+        uint256 maxSlippageBps,
         bytes calldata routerCalldata
-    ) internal returns (uint256 b20Delta) {
-        IERC20Minimal usdc = IERC20Minimal(usdcOverride);
-        IERC20Minimal b20 = IERC20Minimal(intent.b20Token);
+    ) internal returns (uint256 b20Delta, uint256 actualUsdcDelta, int256 actualSpreadBps) {
+        address usdcAddr = usdcOverride;
+        address b20Addr = intent.b20Token;
+        uint256 usdcScale = _tokenScale(usdcAddr);
+        uint256 b20Scale = _tokenScale(b20Addr);
+        uint256 allowedSlip = intent.slippageBps < maxSlippageBps ? intent.slippageBps : maxSlippageBps;
+
+        uint256 ownerUsdcBefore = IERC20Minimal(usdcAddr).balanceOf(ownerAddr);
+        uint256 ownerB20Before = IERC20Minimal(b20Addr).balanceOf(ownerAddr);
+        uint256 selfUsdcBefore = IERC20Minimal(usdcAddr).balanceOf(address(this));
+        uint256 selfB20Before = IERC20Minimal(b20Addr).balanceOf(address(this));
 
         if (intent.isBuy) {
-            uint256 beforeB20 = b20.balanceOf(ownerAddr);
-            require(usdc.transferFrom(ownerAddr, address(this), intent.usdcAmount), "USDC_PULL_FAIL");
-            require(usdc.approve(intent.router, intent.usdcAmount), "USDC_APPROVE_FAIL");
+            _safeTransferFrom(usdcAddr, ownerAddr, address(this), intent.usdcAmount);
+            _safeApprove(usdcAddr, intent.router, intent.usdcAmount);
 
             (bool ok, ) = intent.router.call(routerCalldata);
             if (!ok) revert RouterExecutionFailed();
 
-            uint256 contractB20 = b20.balanceOf(address(this));
-            if (contractB20 > 0) {
-                require(b20.transfer(ownerAddr, contractB20), "B20_PUSH_FAIL");
+            _safeApprove(usdcAddr, intent.router, 0);
+
+            uint256 newSelfB20 = IERC20Minimal(b20Addr).balanceOf(address(this)) - selfB20Before;
+            if (newSelfB20 > 0) {
+                _safeTransfer(b20Addr, ownerAddr, newSelfB20);
             }
-            b20Delta = b20.balanceOf(ownerAddr) - beforeB20;
-            if (b20Delta < intent.minOutOrMaxIn) {
+            uint256 leftoverSelfUsdc = IERC20Minimal(usdcAddr).balanceOf(address(this)) - selfUsdcBefore;
+            if (leftoverSelfUsdc > 0) {
+                _safeTransfer(usdcAddr, ownerAddr, leftoverSelfUsdc);
+            }
+
+            uint256 ownerB20After = IERC20Minimal(b20Addr).balanceOf(ownerAddr);
+            uint256 ownerUsdcAfter = IERC20Minimal(usdcAddr).balanceOf(ownerAddr);
+            b20Delta = ownerB20After > ownerB20Before ? (ownerB20After - ownerB20Before) : 0;
+            if (b20Delta < intent.minOutOrMaxIn || b20Delta == 0) {
                 revert InsufficientSwapOutput(b20Delta, intent.minOutOrMaxIn);
             }
+            actualUsdcDelta = ownerUsdcBefore > ownerUsdcAfter ? (ownerUsdcBefore - ownerUsdcAfter) : 0;
+            if (actualUsdcDelta == 0) revert ZeroAmount();
+
+            uint256 actualPriceE8 = (actualUsdcDelta * PRICE_E8_SCALE * b20Scale) / (b20Delta * usdcScale);
+            actualSpreadBps =
+                ((int256(actualPriceE8) - int256(navPriceE8)) * int256(BPS_DENOMINATOR)) / int256(navPriceE8);
+            if (actualSpreadBps > maxNavPremiumBps) {
+                revert NavPremiumExceeded(actualSpreadBps, maxNavPremiumBps);
+            }
+            if (actualPriceE8 * BPS_DENOMINATOR > intent.quotedPriceE8 * (BPS_DENOMINATOR + allowedSlip)) {
+                revert ActualSlippageExceeded(actualPriceE8, intent.quotedPriceE8, allowedSlip);
+            }
         } else {
-            uint256 beforeUsdc = usdc.balanceOf(ownerAddr);
-            require(b20.transferFrom(ownerAddr, address(this), intent.minOutOrMaxIn), "B20_PULL_FAIL");
-            require(b20.approve(intent.router, intent.minOutOrMaxIn), "B20_APPROVE_FAIL");
+            _safeTransferFrom(b20Addr, ownerAddr, address(this), intent.minOutOrMaxIn);
+            _safeApprove(b20Addr, intent.router, intent.minOutOrMaxIn);
 
             (bool ok, ) = intent.router.call(routerCalldata);
             if (!ok) revert RouterExecutionFailed();
 
-            uint256 contractUsdc = usdc.balanceOf(address(this));
-            if (contractUsdc > 0) {
-                require(usdc.transfer(ownerAddr, contractUsdc), "USDC_PUSH_FAIL");
+            _safeApprove(b20Addr, intent.router, 0);
+
+            uint256 newSelfUsdc = IERC20Minimal(usdcAddr).balanceOf(address(this)) - selfUsdcBefore;
+            if (newSelfUsdc > 0) {
+                _safeTransfer(usdcAddr, ownerAddr, newSelfUsdc);
             }
-            uint256 gainedUsdc = usdc.balanceOf(ownerAddr) - beforeUsdc;
-            if (gainedUsdc < intent.usdcAmount) {
-                revert InsufficientSwapOutput(gainedUsdc, intent.usdcAmount);
+            uint256 leftoverSelfB20 = IERC20Minimal(b20Addr).balanceOf(address(this)) - selfB20Before;
+            if (leftoverSelfB20 > 0) {
+                _safeTransfer(b20Addr, ownerAddr, leftoverSelfB20);
             }
-            b20Delta = intent.minOutOrMaxIn;
+
+            uint256 ownerUsdcAfter = IERC20Minimal(usdcAddr).balanceOf(ownerAddr);
+            uint256 ownerB20After = IERC20Minimal(b20Addr).balanceOf(ownerAddr);
+            actualUsdcDelta = ownerUsdcAfter > ownerUsdcBefore ? (ownerUsdcAfter - ownerUsdcBefore) : 0;
+            if (actualUsdcDelta < intent.usdcAmount || actualUsdcDelta == 0) {
+                revert InsufficientSwapOutput(actualUsdcDelta, intent.usdcAmount);
+            }
+            b20Delta = ownerB20Before > ownerB20After ? (ownerB20Before - ownerB20After) : 0;
+            if (b20Delta == 0) revert ZeroAmount();
+
+            uint256 actualPriceE8 = (actualUsdcDelta * PRICE_E8_SCALE * b20Scale) / (b20Delta * usdcScale);
+            actualSpreadBps =
+                ((int256(actualPriceE8) - int256(navPriceE8)) * int256(BPS_DENOMINATOR)) / int256(navPriceE8);
+            if (actualPriceE8 * BPS_DENOMINATOR < intent.quotedPriceE8 * (BPS_DENOMINATOR - allowedSlip)) {
+                revert ActualSlippageExceeded(actualPriceE8, intent.quotedPriceE8, allowedSlip);
+            }
         }
     }
 
@@ -419,19 +571,35 @@ contract StockGuardMandate {
 
         uint256 navPriceE8;
         uint256 multiplierWad;
-        (spreadBps, navPriceE8, multiplierWad, ) = validateTradeGuardrails(m, intent);
+        (, navPriceE8, multiplierWad, ) = validateTradeGuardrails(m, intent);
 
         usedIntentNonces[m.owner][intent.intentNonce] = true;
-        dailyUsdcSpent[m.owner][block.timestamp / 1 days] += intent.usdcAmount;
 
-        b20Delta = _settleRouterSwap(m.owner, intent, routerCalldata);
+        uint256 actualUsdcDelta;
+        (b20Delta, actualUsdcDelta, spreadBps) = _settleRouterSwap(
+            m.owner,
+            intent,
+            navPriceE8,
+            m.maxNavPremiumBps,
+            m.maxSlippageBps,
+            routerCalldata
+        );
+
+        if (intent.isBuy) {
+            uint256 dayBucket = block.timestamp / 1 days;
+            uint256 newSpent = dailyUsdcSpent[m.owner][dayBucket] + actualUsdcDelta;
+            if (newSpent > m.maxDailySpendUsdc) {
+                revert DailySpendCapExceeded(newSpent, m.maxDailySpendUsdc);
+            }
+            dailyUsdcSpent[m.owner][dayBucket] = newSpent;
+        }
 
         emit GuardedSwapExecuted(
             m.owner,
             m.agent,
             intent.b20Token,
             intent.isBuy,
-            intent.usdcAmount,
+            actualUsdcDelta,
             b20Delta,
             spreadBps,
             navPriceE8,
@@ -443,11 +611,14 @@ contract StockGuardMandate {
     function executeAaveRescueRepay(
         StockMandate calldata m,
         bytes calldata ownerMandateSig,
-        uint256 repayUsdcAmount
+        uint256 repayUsdcAmount,
+        uint256 intentNonce
     ) external nonReentrant returns (uint256 postHealthFactorWad) {
         if (msg.sender != m.agent && msg.sender != m.owner) revert UnauthorizedCaller();
+        if (repayUsdcAmount == 0) revert ZeroAmount();
         if (block.timestamp > m.validUntil) revert MandateExpired(m.validUntil, block.timestamp);
         if (revokedMandateNonces[m.owner][m.nonce]) revert MandateRevokedError(m.owner, m.nonce);
+        if (usedIntentNonces[m.owner][intentNonce]) revert IntentNonceUsed(m.owner, intentNonce);
         if (!verifySignature(mandateDigest(m), ownerMandateSig, m.owner)) revert InvalidSignature();
         if (repayUsdcAmount > m.maxSingleTradeUsdc) {
             revert SingleTradeCapExceeded(repayUsdcAmount, m.maxSingleTradeUsdc);
@@ -463,14 +634,24 @@ contract StockGuardMandate {
         if (projectedSpend > m.maxDailySpendUsdc) {
             revert DailySpendCapExceeded(projectedSpend, m.maxDailySpendUsdc);
         }
+
+        usedIntentNonces[m.owner][intentNonce] = true;
         dailyUsdcSpent[m.owner][dayBucket] = projectedSpend;
 
-        IERC20Minimal usdc = IERC20Minimal(usdcOverride);
-        require(usdc.transferFrom(m.owner, address(this), repayUsdcAmount), "RESCUE_USDC_PULL_FAIL");
-        require(usdc.approve(aavePoolOverride, repayUsdcAmount), "RESCUE_APPROVE_FAIL");
+        address usdcAddr = usdcOverride;
+        uint256 selfUsdcBefore = IERC20Minimal(usdcAddr).balanceOf(address(this));
+        _safeTransferFrom(usdcAddr, m.owner, address(this), repayUsdcAmount);
+        _safeApprove(usdcAddr, aavePoolOverride, repayUsdcAmount);
 
         // Variable rate mode = 2 on Aave V3 Base
-        uint256 repaid = IAaveV3Pool(aavePoolOverride).repay(usdcOverride, repayUsdcAmount, 2, m.owner);
+        uint256 repaid = IAaveV3Pool(aavePoolOverride).repay(usdcAddr, repayUsdcAmount, 2, m.owner);
+        _safeApprove(usdcAddr, aavePoolOverride, 0);
+
+        uint256 leftoverSelfUsdc = IERC20Minimal(usdcAddr).balanceOf(address(this)) - selfUsdcBefore;
+        if (leftoverSelfUsdc > 0) {
+            _safeTransfer(usdcAddr, m.owner, leftoverSelfUsdc);
+        }
+
         (, , , , , postHealthFactorWad) = IAaveV3Pool(aavePoolOverride).getUserAccountData(m.owner);
 
         emit AaveHealthRescueExecuted(

@@ -3,21 +3,20 @@
 End-to-End Championship Video Producer for GuardedStock Agent (Base Stocks Maxxing Season).
 
 Pipeline:
-1. Boots the real GuardedStockApplication HTTP server on 127.0.0.1 and captures 9 live
-   1920x1080 states using headless Playwright Chromium (live Base Mainnet B20 snapshot
-   at Block #59,039,906, Charcoal/Parchment themes, +340 bps spike block, MSFTc discount
-   pass with o1 Exchange + Bankr + ERC-8021 calldata, x402 HTTP 402 -> EIP-3009 HTTP 200,
-   Aave V3 HF auto-rescue, and US IP HTTP 451 geofence).
-2. Composes crisp 1920x1080 dual-phase institutional story frames (full terminal + zoomed
-   evidence callouts) strictly using Warm Parchment (#FAF7F2), Warm Stone Charcoal (#1C1917),
-   Cast Amber (#B45309), Forest Green (#15803D), and Cinnabar Red (#B91C1C) — ZERO HSV 175-320 deg!
-3. Synthesizes natural neural English voiceover (`en-US-AndrewNeural`) via `edge-tts`,
-   generates sentence-synced `.ass` burned-in subtitles, and encodes two 1920x1080 30fps
-   H.264 + AAC `.mp4` deliverables:
-   - `materials/video/GuardedStock_Base_S+_Demo.mp4` (120~155s formal submission demo)
-   - `materials/video/GuardedStock_X_Teaser_35s.mp4` (30~38s @DuNhupd X teaser)
-4. Audits sampled video frames from both `.mp4` files to assert 0.0000% pixels in
-   forbidden HSV 175-320 deg cool-hue range.
+1. Boots the real GuardedStockApplication HTTP server on 127.0.0.1 and captures live
+   1920x1080 states using headless Playwright Chromium (live Base Mainnet B20 snapshot,
+   Charcoal/Parchment themes, +340 bps NVDAc spike block, MSTRc discount pass with
+   Aerodrome Slipstream CL tickSpacing=10 + Bankr SubmitRequest + ERC-8021 calldata,
+   x402 HTTP 402 -> EIP-3009 HTTP 200, Aave V3 HF auto-rescue, US IP HTTP 451 geofence,
+   and US-safe /judge-audit ERC-8021 verifier), measuring real DOM bounding boxes for crops.
+2. Composes crisp 1920x1080 dual-phase institutional story frames with dynamic text-width
+   fitting (zero badge truncation, zero header collisions, zero sliced crops) strictly using
+   Warm Parchment (#FAF7F2), Warm Stone Charcoal (#1C1917), Cast Amber (#B45309),
+   Forest Green (#15803D), and Cinnabar Red (#B91C1C) — ZERO HSV 175-320 deg.
+3. Synthesizes natural neural English voiceover (`en-US-AndrewNeural`) via `edge-tts`
+   (or macOS `say` circuit-breaker), generates sentence-synced `.ass` subtitles, and encodes:
+   - `materials/video/GuardedStock_Base_Champion_Demo.mp4` (120~155s formal submission demo)
+   - `materials/video/GuardedStock_X_Teaser_35s.mp4` (30~40s @DuNhupd X teaser)
 """
 
 from __future__ import annotations
@@ -45,6 +44,34 @@ if str(CODE_ROOT) not in sys.path:
     sys.path.insert(0, str(CODE_ROOT))
 
 from src.server import GuardedStockApplication, create_http_handler
+
+SNAPSHOT_JSON = CODE_ROOT / "data" / "base_mainnet_b20_snapshot.json"
+ARTIFACT_JSON = CODE_ROOT / "contracts" / "artifacts" / "StockGuardMandate.json"
+DEPLOY_JSON = CODE_ROOT / "data" / "deployment_local_evm.json"
+
+
+def _load_live_telemetry() -> dict[str, object]:
+    snap = json.loads(SNAPSHOT_JSON.read_text(encoding="utf-8"))
+    stocks = snap["stocks"]
+    total_cap = sum(float(s["tvl_market_cap_usd"]) for s in stocks)
+    best_stock = min(stocks, key=lambda s: float(s["nav_spread_bps"]))
+    nvdac = next((s for s in stocks if s["symbol"] == "NVDAc"), stocks[0])
+    art = json.loads(ARTIFACT_JSON.read_text(encoding="utf-8"))
+    deployed_len = len(bytes.fromhex(str(art["deployedBytecode"]).removeprefix("0x")))
+    dep = json.loads(DEPLOY_JSON.read_text(encoding="utf-8")) if DEPLOY_JSON.exists() else {}
+    return {
+        "block_number": int(snap["block_number"]),
+        "total_cap_usd": total_cap,
+        "best_symbol": str(best_stock["symbol"]),
+        "best_spread_bps": float(best_stock["nav_spread_bps"]),
+        "nvdac_mult": float(nvdac["multiplier"]),
+        "deployed_bytes": deployed_len,
+        "contract_addr": str(dep.get("contractAddress", "")),
+        "gas_used": str(dep.get("gasUsed", "")),
+    }
+
+
+LIVE = _load_live_telemetry()
 
 VIDEO_OUT_DIR = PROJECT_ROOT / "materials" / "video"
 WORK_DIR = Path("/tmp/guardedstock_video_build")
@@ -84,9 +111,41 @@ class SceneSpec:
     shot_a: str
     highlight_box_a: tuple[int, int, int, int]  # (x1, y1, x2, y2) on 1920x1080 shot_a
     shot_b: str
-    crop_box_b: tuple[int, int, int, int]       # region of shot_b to zoom into right callout card
+    crop_box_b: tuple[int, int, int, int]       # fallback region of shot_b to zoom into right callout card
     metrics_badges: tuple[tuple[str, str, str], ...]  # (label, value, tone: "amber"|"green"|"red")
     narration: str
+    box_key_a: str | None = None                # optional dynamic DOM box key for highlight_box_a
+    box_key_b: str | None = None                # optional dynamic DOM box key for crop_box_b
+
+
+SHOT_DOM_BOXES: dict[str, tuple[int, int, int, int]] = {}
+
+
+def _fit_font(
+    draw: ImageDraw.ImageDraw,
+    text: str,
+    max_w: int,
+    start_size: int,
+    min_size: int = 10,
+    *,
+    bold: bool = True,
+    mono: bool = False,
+    serif: bool = False,
+) -> tuple[ImageFont.FreeTypeFont, str]:
+    """Return a font (shrunk if needed) and text guaranteed to fit within `max_w` pixels."""
+    for sz in range(start_size, min_size - 1, -1):
+        font = _load_font(sz, bold=bold, mono=mono, serif=serif)
+        bbox = draw.textbbox((0, 0), text, font=font)
+        if (bbox[2] - bbox[0]) <= max_w:
+            return font, text
+    font = _load_font(min_size, bold=bold, mono=mono, serif=serif)
+    trimmed = text
+    while len(trimmed) > 4:
+        bbox = draw.textbbox((0, 0), trimmed + "...", font=font)
+        if (bbox[2] - bbox[0]) <= max_w:
+            return font, trimmed + "..."
+        trimmed = trimmed[:-1]
+    return font, text
 
 
 def _load_font(size: int, *, bold: bool = False, mono: bool = False, serif: bool = False) -> ImageFont.FreeTypeFont:
@@ -178,13 +237,51 @@ def capture_live_playwright_shots() -> dict[str, Path]:
                 shots[name] = final_path
                 print(f"      Captured {name}.png (1920x1080, zero-cool-HSV sanitized)")
 
+            def measure_dom(selector: str, key: str, pad: int = 12) -> None:
+                try:
+                    box = page.locator(selector).first.bounding_box(timeout=2000)
+                except Exception:
+                    box = None
+                if box and box["width"] > 10 and box["height"] > 10:
+                    x1 = max(0, int(round(box["x"] - pad)))
+                    y1 = max(0, int(round(box["y"] - pad)))
+                    x2 = min(1920, int(round(box["x"] + box["width"] + pad)))
+                    y2 = min(1080, int(round(box["y"] + box["height"] + pad)))
+                    if x2 > x1 + 40 and y2 > y1 + 40:
+                        SHOT_DOM_BOXES[key] = (x1, y1, x2, y2)
+
+            def measure_union(sel_a: str, sel_b: str, key: str, pad: int = 12) -> None:
+                try:
+                    ba = page.locator(sel_a).first.bounding_box(timeout=2000)
+                    bb = page.locator(sel_b).first.bounding_box(timeout=2000)
+                except Exception:
+                    ba = bb = None
+                if ba and bb:
+                    x1 = max(0, int(round(min(ba["x"], bb["x"]) - pad)))
+                    y1 = max(0, int(round(min(ba["y"], bb["y"]) - pad)))
+                    x2 = min(1920, int(round(max(ba["x"] + ba["width"], bb["x"] + bb["width"]) + pad)))
+                    y2 = min(1080, int(round(max(ba["y"] + ba["height"], bb["y"] + bb["height"]) + pad)))
+                    if x2 > x1 + 40 and y2 > y1 + 40:
+                        SHOT_DOM_BOXES[key] = (x1, y1, x2, y2)
+
+            def scroll_center(selector: str) -> None:
+                page.locator(selector).first.evaluate(
+                    "(el) => el.scrollIntoView({ behavior: 'instant', block: 'center' })"
+                )
+                time.sleep(0.15)
+
             # 1. Default Warm Parchment Overview
+            measure_dom(".masthead", "box_masthead")
+            measure_dom(".kpi-strip", "box_kpis")
+            measure_dom(".panel:has(#b20-tbody)", "box_b20_panel_top")
+            measure_dom(".panel:has(#mandate-receipt)", "box_mandate_panel_top")
             snap("shot_01_parchment_overview")
 
             # 2. Switch to Obsidian Charcoal Theme & capture
             page.click("#btn-theme-toggle")
             page.mouse.move(10, 10)
             time.sleep(0.2)
+            measure_union(".masthead", ".kpi-strip", "box_charcoal_masthead")
             snap("shot_02_charcoal_theme")
 
             # Switch back to Warm Parchment for high-contrast closeups
@@ -192,59 +289,79 @@ def capture_live_playwright_shots() -> dict[str, Path]:
             page.mouse.move(10, 10)
             time.sleep(0.15)
 
-            # 3. Select NVDAc row in B20 table
-            page.click("tr[data-symbol='NVDAc']")
+            # 3. Select MSTRc row in B20 table (leading discount asset on Block #64,805,327)
+            page.click("tr[data-symbol='MSTRc']")
             page.mouse.move(10, 10)
             time.sleep(0.2)
+            measure_dom(".panel:has(#b20-tbody)", "box_b20_table")
             snap("shot_03_b20_table_focus")
 
             # 4. Trigger Scenario B: +340 bps Weekend Spike Block on NVDAc
             page.click("[data-preset='weekend_spike_block']")
             page.wait_for_selector("#mandate-receipt.blocked")
+            scroll_center("#mandate-receipt")
             page.mouse.move(10, 10)
             time.sleep(0.2)
+            measure_dom("#mandate-receipt", "box_spike_receipt")
             snap("shot_04_spike_block_nvda")
 
-            # 5. Trigger Scenario A: MSFTc Discount Pass (o1 Exchange + Bankr + ERC-8021)
+            # 5. Trigger Scenario A: MSTRc Discount Pass (Aerodrome CL ts=10 + Bankr + ERC-8021)
             page.click("[data-preset='discount_pass']")
             page.wait_for_selector("#mandate-receipt.approved")
+            scroll_center("#mandate-receipt")
             page.mouse.move(10, 10)
             time.sleep(0.2)
-            snap("shot_05_discount_pass_msft")
+            measure_dom("#mandate-receipt", "box_discount_receipt")
+            snap("shot_05_discount_pass_mstr")
 
             # 6. Probe Unpaid x402 -> HTTP 402 Challenge
-            page.locator("#x402-output").scroll_into_view_if_needed()
             page.click("#btn-x402-unpaid")
             page.wait_for_selector("#x402-output.blocked")
-            page.locator("#x402-output").scroll_into_view_if_needed()
+            scroll_center("#x402-output")
             page.mouse.move(10, 10)
             time.sleep(0.2)
+            measure_dom("#x402-output", "box_x402_402")
             snap("shot_06_x402_challenge_402")
 
             # 7. Sign $0.01 USDC EIP-3009 -> HTTP 200 x402 Settled + ERC-8021
             page.click("#btn-x402-paid")
             page.wait_for_selector("#x402-output.approved")
-            page.locator("#x402-output").scroll_into_view_if_needed()
+            scroll_center("#x402-output")
             page.mouse.move(10, 10)
             time.sleep(0.2)
+            measure_dom("#x402-output", "box_x402_200")
             snap("shot_07_x402_settled_200")
 
             # 8. Evaluate Aave V3 Health Factor -> Auto-Deleverage Rescue Repay
-            page.locator("#aave-output").scroll_into_view_if_needed()
             page.click("#btn-aave-rescue")
             page.wait_for_selector("#aave-output.approved")
-            page.locator("#aave-output").scroll_into_view_if_needed()
+            scroll_center("#aave-output")
             page.mouse.move(10, 10)
             time.sleep(0.2)
+            measure_dom("#aave-output", "box_aave_rescue")
             snap("shot_08_aave_rescue")
 
-            # 9. US IP HTTP 451 Geofence Hard Block (scroll to top to show red banner + 451 receipt)
+            # 9. US IP HTTP 451 Geofence Hard Block (scroll to top for banner, then center receipt for zoom)
             page.evaluate("window.scrollTo(0, 0)")
             page.click("[data-preset='us_451_block']")
             page.wait_for_selector("#compliance-banner.us-locked")
             page.mouse.move(10, 10)
             time.sleep(0.25)
+            measure_dom("#compliance-banner", "box_us_banner")
             snap("shot_09_us_http_451_geofence")
+            scroll_center("#mandate-receipt")
+            page.mouse.move(10, 10)
+            time.sleep(0.2)
+            measure_dom("#mandate-receipt", "box_us_451_receipt")
+            snap("shot_09b_us_http_451_receipt")
+
+            # 10. Navigate to US-Safe /judge-audit ERC-8021 Decoder for Bankr + Aerodrome proof
+            page.goto(f"{base_url}/judge-audit", wait_until="networkidle")
+            scroll_center("#sec-decoder")
+            page.mouse.move(10, 10)
+            time.sleep(0.25)
+            measure_dom("#sec-decoder", "box_judge_decoder")
+            snap("shot_10_judge_audit_erc8021")
 
             context.close()
             browser.close()
@@ -262,23 +379,28 @@ def _draw_header_and_footer_frame(
     step_label: str,
 ) -> ImageDraw.ImageDraw:
     draw = ImageDraw.Draw(canvas)
-    # Top Charcoal Institutional Ribbon (y=0..82)
-    draw.rectangle([0, 0, 1920, 82], fill=RGB_CHARCOAL)
-    draw.rectangle([0, 82, 1920, 86], fill=RGB_AMBER_BRIGHT)
+    # Top Charcoal Institutional Ribbon (y=0..84)
+    draw.rectangle([0, 0, 1920, 84], fill=RGB_CHARCOAL)
+    draw.rectangle([0, 84, 1920, 88], fill=RGB_AMBER_BRIGHT)
 
-    f_kicker = _load_font(17, bold=True, mono=True)
-    f_head = _load_font(28, bold=True, serif=True)
-    f_step = _load_font(16, bold=True, mono=True)
+    # Measure right badge first so headline never collides
+    f_step = _load_font(15, bold=True, mono=True)
+    sb = draw.textbbox((0, 0), step_label, font=f_step)
+    badge_w = max(320, min(430, (sb[2] - sb[0]) + 40))
+    bx1 = 1920 - badge_w - 40
+    bx2 = 1920 - 40
+    draw.rectangle([bx1, 18, bx2, 66], fill=RGB_UMBER, outline=RGB_AMBER_BRIGHT, width=2)
+    tx_step = bx1 + (badge_w - (sb[2] - sb[0])) // 2
+    ty_step = 18 + (48 - (sb[3] - sb[1])) // 2 - sb[1]
+    draw.text((tx_step, ty_step), step_label, font=f_step, fill=RGB_AMBER_TINT)
 
-    draw.text((44, 13), kicker.upper(), font=f_kicker, fill=RGB_AMBER_TINT)
-    draw.text((44, 38), headline, font=f_head, fill=RGB_PARCHMENT)
+    max_left_w = bx1 - 68
+    f_kicker, kicker_fit = _fit_font(draw, kicker.upper(), max_left_w, 16, 12, bold=True, mono=True)
+    f_head, head_fit = _fit_font(draw, headline, max_left_w, 26, 17, bold=True, serif=True)
+    draw.text((40, 12), kicker_fit, font=f_kicker, fill=RGB_AMBER_TINT)
+    draw.text((40, 38), head_fit, font=f_head, fill=RGB_PARCHMENT)
 
-    # Right badge in top ribbon
-    badge_w = 360
-    draw.rectangle([1920 - badge_w - 44, 20, 1920 - 44, 64], fill=RGB_UMBER, outline=RGB_AMBER_BRIGHT, width=2)
-    draw.text((1920 - badge_w - 26, 32), step_label, font=f_step, fill=RGB_AMBER_TINT)
-
-    # Reserved bottom subtitle dock (y=968..1080) so burned-in ASS subtitles sit cleanly with zero UI overlap
+    # Reserved bottom subtitle dock (y=968..1080) so burned-in subtitles sit cleanly with zero UI overlap
     draw.rectangle([0, 968, 1920, 1080], fill=RGB_CHARCOAL)
     draw.rectangle([0, 965, 1920, 968], fill=RGB_AMBER)
     return draw
@@ -371,40 +493,49 @@ def compose_scene_slides(
     slide_a = Image.new("RGB", (1920, 1080), RGB_PARCHMENT)
     draw_a = _draw_header_and_footer_frame(slide_a, scene.chapter_kicker, scene.headline, step_label)
 
-    target_w, target_h = 1504, 846
-    ox, oy = (1920 - target_w) // 2, 103
+    # 1360x765 exact 16:9 viewport leaving generous 292px right KPI sidebar (zero text clipping)
+    target_w, target_h = 1360, 765
+    ox, oy = 208, 144
     draw_a.rectangle([ox - 4, oy - 4, ox + target_w + 4, oy + target_h + 4], fill=RGB_CHARCOAL, outline=RGB_BORDER, width=2)
     resized_a = img_a.resize((target_w, target_h), Image.Resampling.LANCZOS)
     slide_a.paste(resized_a, (ox, oy))
 
+    box_a = SHOT_DOM_BOXES.get(scene.box_key_a or "", scene.highlight_box_a)
     sx, sy = target_w / 1920.0, target_h / 1080.0
-    hx1 = int(ox + scene.highlight_box_a[0] * sx)
-    hy1 = int(oy + scene.highlight_box_a[1] * sy)
-    hx2 = int(ox + scene.highlight_box_a[2] * sx)
-    hy2 = int(oy + scene.highlight_box_a[3] * sy)
+    hx1 = int(ox + box_a[0] * sx)
+    hy1 = int(oy + box_a[1] * sy)
+    hx2 = int(ox + box_a[2] * sx)
+    hy2 = int(oy + box_a[3] * sy)
     draw_a.rectangle([hx1, hy1, hx2, hy2], outline=RGB_AMBER_BRIGHT, width=5)
 
     f_rail = _load_font(14, bold=True, mono=True)
-    draw_a.rectangle([28, 103, ox - 18, 949], fill=RGB_SURFACE, outline=RGB_BORDER, width=1)
+    draw_a.rectangle([24, 104, ox - 18, 948], fill=RGB_SURFACE, outline=RGB_BORDER, width=1)
+    cap_millions = float(LIVE["total_cap_usd"]) / 1_000_000.0
+    block_str = f"#{int(LIVE['block_number']):,}"
     draw_a.text(
-        (40, 122),
-        "CHAIN ID\n8453\n\nBLOCK\n#59,039,906\n\nB20 CAP\n$32.27M\n\nREGISTRY\n0x3f3E...CaD\n\nBUILDER\nbc_guarded\nstock\n\nSUFFIX\n0x8021...",
+        (36, 122),
+        f"CHAIN ID\n8453\n\nBLOCK\n{block_str}\n\nB20 CAP\n${cap_millions:.2f}M\n\nREGISTRY\n0x3f3E...CaD\n\nBUILDER\nbc_guarded\nstock\n\nSUFFIX\n0x8021...",
         font=f_rail,
         fill=RGB_CHARCOAL,
         spacing=6,
     )
 
-    draw_a.rectangle([ox + target_w + 18, 103, 1892, 949], fill=RGB_SURFACE, outline=RGB_BORDER, width=1)
-    ry = 122
-    f_mlab = _load_font(12, bold=True, mono=True)
-    f_mval = _load_font(16, bold=True, mono=True)
+    sidebar_x1 = ox + target_w + 18
+    sidebar_x2 = 1896
+    draw_a.rectangle([sidebar_x1, 104, sidebar_x2, 948], fill=RGB_SURFACE, outline=RGB_BORDER, width=1)
+    card_x1 = sidebar_x1 + 12
+    card_x2 = sidebar_x2 - 12
+    max_badge_text_w = (card_x2 - card_x1) - 24
+    ry = 124
     for m_label, m_val, m_tone in scene.metrics_badges:
         tone_fg = RGB_GREEN if m_tone == "green" else (RGB_RED if m_tone == "red" else RGB_AMBER)
         tone_bg = RGB_GREEN_TINT if m_tone == "green" else (RGB_RED_TINT if m_tone == "red" else RGB_AMBER_TINT)
-        draw_a.rectangle([ox + target_w + 26, ry, 1884, ry + 86], fill=tone_bg, outline=tone_fg, width=2)
-        draw_a.text((ox + target_w + 34, ry + 12), m_label, font=f_mlab, fill=RGB_CHARCOAL)
-        draw_a.text((ox + target_w + 34, ry + 38), m_val, font=f_mval, fill=tone_fg)
-        ry += 102
+        draw_a.rectangle([card_x1, ry, card_x2, ry + 96], fill=tone_bg, outline=tone_fg, width=2)
+        f_mlab, lab_fit = _fit_font(draw_a, m_label.upper(), max_badge_text_w, 13, 10, bold=True, mono=True)
+        f_mval, val_fit = _fit_font(draw_a, m_val, max_badge_text_w, 18, 11, bold=True, mono=True)
+        draw_a.text((card_x1 + 12, ry + 14), lab_fit, font=f_mlab, fill=RGB_CHARCOAL)
+        draw_a.text((card_x1 + 12, ry + 46), val_fit, font=f_mval, fill=tone_fg)
+        ry += 112
 
     _draw_burned_subtitle_dock(slide_a, sub_a, prog_a)
     slide_a = _enforce_zero_cool_hue_fast(slide_a)
@@ -414,7 +545,7 @@ def compose_scene_slides(
     # ---------------- Slide B: Split Evidence Zoom + Metrics ----------------
     slide_b = Image.new("RGB", (1920, 1080), RGB_SURFACE)
     draw_b = _draw_header_and_footer_frame(
-        slide_b, scene.chapter_kicker, scene.headline + " — Cryptographic Proof Zoom", step_label
+        slide_b, scene.chapter_kicker, scene.headline + " — Proof Zoom", step_label
     )
 
     lw, lh = 900, 506
@@ -425,15 +556,16 @@ def compose_scene_slides(
     card_y = 634
     card_h = 94
     f_card_k = _load_font(15, bold=True, mono=True)
-    f_card_v = _load_font(25, bold=True, mono=True)
     for idx, (m_label, m_val, m_tone) in enumerate(scene.metrics_badges[:3]):
         cy = card_y + idx * (card_h + 10)
         tone_fg = RGB_GREEN if m_tone == "green" else (RGB_RED if m_tone == "red" else RGB_AMBER)
         tone_bg = RGB_GREEN_TINT if m_tone == "green" else (RGB_RED_TINT if m_tone == "red" else RGB_AMBER_TINT)
         draw_b.rectangle([44, cy, 944, cy + card_h], fill=RGB_PAPER, outline=RGB_BORDER, width=2)
         draw_b.rectangle([44, cy, 54, cy + card_h], fill=tone_fg)
-        draw_b.text((72, cy + 16), m_label.upper(), font=f_card_k, fill=RGB_MUTED)
-        draw_b.text((72, cy + 44), m_val, font=f_card_v, fill=tone_fg)
+        f_ck, label_fit = _fit_font(draw_b, m_label.upper(), 660, 15, 11, bold=True, mono=True)
+        f_cv, val_fit = _fit_font(draw_b, m_val, 660, 24, 13, bold=True, mono=True)
+        draw_b.text((72, cy + 16), label_fit, font=f_ck, fill=RGB_MUTED)
+        draw_b.text((72, cy + 44), val_fit, font=f_cv, fill=tone_fg)
         draw_b.rectangle([760, cy + 26, 924, cy + 66], fill=tone_bg, outline=tone_fg, width=1)
         draw_b.text((778, cy + 37), "VERIFIED LIVE", font=f_card_k, fill=tone_fg)
 
@@ -449,7 +581,8 @@ def compose_scene_slides(
         fill=RGB_AMBER_TINT,
     )
 
-    crop_im = img_b.crop(scene.crop_box_b)
+    crop_coords = SHOT_DOM_BOXES.get(scene.box_key_b or "", scene.crop_box_b)
+    crop_im = img_b.crop(crop_coords)
     avail_w, avail_h = rw - 24, rh - 68
     scale = min(avail_w / crop_im.width, avail_h / crop_im.height)
     new_cw = max(1, int(crop_im.width * scale))
@@ -942,23 +1075,33 @@ def audit_mp4_zero_cool_hsv(mp4_path: Path) -> dict[str, object]:
     }
 
 
+_BLK = f"#{int(LIVE['block_number']):,}"
+_CAP = f"${int(round(float(LIVE['total_cap_usd']))):,}"
+_CAP_M = f"${float(LIVE['total_cap_usd']) / 1_000_000.0:.1f}M"
+_BEST_SYM = str(LIVE["best_symbol"])
+_BEST_BPS = f"{float(LIVE['best_spread_bps']):+.2f} bps"
+_NVDA_MULT = f"{float(LIVE['nvdac_mult']):.6f}x Synced"
+_BYTECODE_B = f"{int(LIVE['deployed_bytes']):,} B Deployed"
+
 FULL_DEMO_SCENES: tuple[SceneSpec, ...] = (
     SceneSpec(
         scene_id="full_01_thesis",
         chapter_kicker="Base Stocks Maxxing Season · Agentic Stock Finance",
-        headline="24/7 Coinbase B20 Tokenized Equities vs 65-Hour Weekend Broker Lockout",
+        headline="24/7 Coinbase B20 Equities vs 65-Hour Weekend Broker Lockout",
         shot_a="shot_01_parchment_overview",
         highlight_box_a=(60, 180, 1860, 320),
+        box_key_a="box_kpis",
         shot_b="shot_01_parchment_overview",
-        crop_box_b=(110, 62, 1810, 340),
+        crop_box_b=(60, 62, 1860, 340),
+        box_key_b="box_kpis",
         metrics_badges=(
-            ("Base Mainnet Block", "#59,039,906", "amber"),
-            ("Tracked B20 Supply", "$32,265,679", "green"),
+            ("Base Mainnet Block", _BLK, "amber"),
+            ("Tracked B20 Supply", _CAP, "green"),
             ("Mandate Max Ceiling", "+120.0 bps", "red"),
         ),
         narration=(
             "Traditional brokers lock equity traders out for sixty-five hours every weekend. "
-            "Meanwhile on Base Mainnet, over thirty-two million dollars of Coinbase B20 tokenized stocks trade twenty-four seven."
+            "Meanwhile on Base Mainnet, over thirty-six million dollars of Coinbase B20 tokenized stocks trade twenty-four seven."
         ),
     ),
     SceneSpec(
@@ -966,9 +1109,11 @@ FULL_DEMO_SCENES: tuple[SceneSpec, ...] = (
         chapter_kicker="Editorial Institutional Terminal · Dual Theme Architecture",
         headline="GuardedStock Agent: Non-Custodial Cryptographic Guardrails for AI",
         shot_a="shot_02_charcoal_theme",
-        highlight_box_a=(40, 0, 1880, 180),
+        highlight_box_a=(40, 0, 1880, 220),
+        box_key_a="box_charcoal_masthead",
         shot_b="shot_02_charcoal_theme",
-        crop_box_b=(100, 0, 1820, 680),
+        crop_box_b=(60, 0, 1860, 640),
+        box_key_b="box_charcoal_masthead",
         metrics_badges=(
             ("Custody Model", "100% Non-Custodial", "amber"),
             ("Dual Editorial UI", "Parchment & Charcoal", "amber"),
@@ -982,37 +1127,41 @@ FULL_DEMO_SCENES: tuple[SceneSpec, ...] = (
     SceneSpec(
         scene_id="full_03_multicall",
         chapter_kicker="Zero-Mock Onchain Telemetry · Multicall3 Atomic Reader",
-        headline="Live Coinbase Oracle Registry, WAD Multipliers & Chainlink Total-Return NAV",
+        headline="Live Oracle Registry, WAD Multipliers & Chainlink Total-Return NAV",
         shot_a="shot_03_b20_table_focus",
         highlight_box_a=(130, 335, 1175, 860),
+        box_key_a="box_b20_table",
         shot_b="shot_03_b20_table_focus",
         crop_box_b=(130, 335, 1175, 860),
+        box_key_b="box_b20_table",
         metrics_badges=(
             ("Oracle Registry", "0x3f3E8c...Dd5CaD", "amber"),
-            ("NVDAc WAD Mult", "1.000538x Synced", "green"),
-            ("METAc Live Spread", "-34.49 bps Alpha", "green"),
+            ("NVDAc WAD Mult", _NVDA_MULT, "green"),
+            (f"{_BEST_SYM} Live Spread", f"{_BEST_BPS} Alpha", "green"),
         ),
         narration=(
             "Via Multicall3 on Chain ID 8453, we read Coinbase's Oracle Registry and all seven live B20 precompiles. "
-            "Every WAD split multiplier is verified against Chainlink Total-Return NAV."
+            "Every Aerodrome tick spacing and Chainlink Total-Return NAV feed is verified in one atomic block."
         ),
     ),
     SceneSpec(
         scene_id="full_04_solidity",
         chapter_kicker="Smart Contract Security · StockGuardMandate.sol (Cancun EVM)",
-        headline="12 Deterministic EIP-712 Invariants Verified Before Any Router Call",
+        headline="Trusted NAV Feeds, Post-Fill Delta Pricing & Cancun EVM Proof",
         shot_a="shot_01_parchment_overview",
         highlight_box_a=(1175, 335, 1790, 910),
-        shot_b="shot_01_parchment_overview",
-        crop_box_b=(1175, 335, 1790, 880),
+        box_key_a="box_mandate_panel_top",
+        shot_b="shot_10_judge_audit_erc8021",
+        crop_box_b=(80, 120, 1840, 920),
+        box_key_b="box_judge_decoder",
         metrics_badges=(
-            ("Compiled Bytecode", "11,538 Bytes (solc)", "amber"),
-            ("Signature Security", "EIP-712 + EIP-2 Low-S", "green"),
-            ("Automated Test Suite", "177 / 177 PASS", "green"),
+            ("Compiled Bytecode", _BYTECODE_B, "amber"),
+            ("Cancun EVM + Pytest", "All Suites PASS", "green"),
+            ("Post-Fill Guard", "b20Delta / usdcDelta", "green"),
         ),
         narration=(
-            "Before a single dollar of USDC moves, StockGuardMandate enforces twelve deterministic EIP-712 invariants onchain. "
-            "Dual owner and agent signatures, spend caps, and oracle pause locks stay tamper-proof."
+            "StockGuardMandate enforces trusted per-token Chainlink feeds onchain and verifies actual settled swap deltas after execution. "
+            "Sell intents decode eight-decimal B20 inputs cleanly and stay exempt from daily buy caps."
         ),
     ),
     SceneSpec(
@@ -1021,8 +1170,10 @@ FULL_DEMO_SCENES: tuple[SceneSpec, ...] = (
         headline="Hard-Blocking Thin-Liquidity Off-Hours FOMO Spikes on NVDAc",
         shot_a="shot_04_spike_block_nvda",
         highlight_box_a=(1175, 335, 1790, 935),
+        box_key_a="box_spike_receipt",
         shot_b="shot_04_spike_block_nvda",
-        crop_box_b=(1175, 620, 1790, 945),
+        crop_box_b=(1175, 420, 1790, 945),
+        box_key_b="box_spike_receipt",
         metrics_badges=(
             ("Quoted NVDAc Spike", "+340 bps > +120 bps", "red"),
             ("Guardrail Verdict", "NAV_PREMIUM_EXCEEDED", "red"),
@@ -1035,38 +1186,42 @@ FULL_DEMO_SCENES: tuple[SceneSpec, ...] = (
     ),
     SceneSpec(
         scene_id="full_06_discount_pass",
-        chapter_kicker="Partner Bounty Integration · o1 Exchange × Bankr Agent API",
-        headline="Capturing MSFTc Onchain Discount via Multi-Venue Smart Routing",
-        shot_a="shot_05_discount_pass_msft",
+        chapter_kicker="Partner Integration · Bankr Wallet API × Aerodrome Slipstream CL",
+        headline=f"Capturing {_BEST_SYM} Discount via Aerodrome CL (ts=10) & Bankr",
+        shot_a="shot_05_discount_pass_mstr",
         highlight_box_a=(1175, 335, 1790, 960),
-        shot_b="shot_05_discount_pass_msft",
-        crop_box_b=(1175, 600, 1790, 980),
+        box_key_a="box_discount_receipt",
+        shot_b="shot_05_discount_pass_mstr",
+        crop_box_b=(1175, 420, 1790, 980),
+        box_key_b="box_discount_receipt",
         metrics_badges=(
-            ("Selected Venue", "o1 Exchange Router", "green"),
-            ("Execution Partner", "api.bankr.bot Ready", "amber"),
-            ("MSFTc Entry Spread", "-35 bps Discount", "green"),
+            ("Selected Venue", "Aerodrome CL (ts=10)", "green"),
+            ("Bankr SubmitRequest", "api.bankr.bot Ready", "amber"),
+            (f"{_BEST_SYM} Live Spread", _BEST_BPS, "green"),
         ),
         narration=(
-            "Conversely, when MSFTc trades at a thirty-five basis point discount to NAV, all twelve guardrails pass. "
-            "Our router selects o1 Exchange over Aerodrome and builds a verified Bankr job."
+            f"When {_BEST_SYM} trades below Chainlink NAV, every EIP-712 guardrail passes on live Base data. "
+            "Our router queries Aerodrome Slipstream at tick spacing ten and builds a schema-exact Bankr SubmitRequest."
         ),
     ),
     SceneSpec(
         scene_id="full_07_erc8021",
         chapter_kicker="Onchain Volume Attribution · ERC-8021 Builder Codes",
         headline="Byte-Exact 0x8021 Calldata Suffix Appended to Every Transaction",
-        shot_a="shot_05_discount_pass_msft",
-        highlight_box_a=(1185, 760, 1785, 975),
-        shot_b="shot_05_discount_pass_msft",
-        crop_box_b=(1180, 710, 1785, 985),
+        shot_a="shot_10_judge_audit_erc8021",
+        highlight_box_a=(80, 120, 1840, 920),
+        box_key_a="box_judge_decoder",
+        shot_b="shot_10_judge_audit_erc8021",
+        crop_box_b=(80, 120, 1840, 920),
+        box_key_b="box_judge_decoder",
         metrics_badges=(
             ("Builder Code", "bc_guardedstock", "amber"),
             ("ERC-8021 Tail Marker", "0x80218021...8021", "amber"),
             ("Spec Parity", "wevm/ox Schema 0 & 1", "green"),
         ),
         narration=(
-            "Every approved swap, rescue, and settlement appends a byte-exact ERC-8021 Builder Code suffix ending in 0x8021. "
-            "Base indexers attribute onchain volume cleanly without altering router ABIs."
+            "Every approved swap, Aave rescue, and x402 payment appends a byte-exact ERC-8021 Builder Code suffix. "
+            "Our static judge audit decoder verifies Schema 0 and Schema 1 calldata with zero RPC dependency."
         ),
     ),
     SceneSpec(
@@ -1074,13 +1229,15 @@ FULL_DEMO_SCENES: tuple[SceneSpec, ...] = (
         chapter_kicker="Agent-to-Agent Machine Economy · HTTP 402 + EIP-3009",
         headline="x402 Micropayment Gateway ($0.01 Base USDC) Unlocks Alpha Stream",
         shot_a="shot_06_x402_challenge_402",
-        highlight_box_a=(130, 560, 1175, 960),
+        highlight_box_a=(130, 420, 1175, 960),
+        box_key_a="box_x402_402",
         shot_b="shot_07_x402_settled_200",
-        crop_box_b=(130, 620, 1175, 995),
+        crop_box_b=(130, 420, 1175, 995),
+        box_key_b="box_x402_200",
         metrics_badges=(
             ("Unpaid Probe", "HTTP 402 (10,000 raw)", "amber"),
             ("EIP-3009 Settlement", "$0.01 Base USDC", "green"),
-            ("Top Ranked Signal", "METAc -34.49 bps", "green"),
+            ("Top Ranked Signal", f"{_BEST_SYM} {_BEST_BPS}", "green"),
         ),
         narration=(
             "For machine-to-machine commerce, our x402 gateway challenges unpaid callers for one cent of Base USDC. "
@@ -1090,19 +1247,20 @@ FULL_DEMO_SCENES: tuple[SceneSpec, ...] = (
     SceneSpec(
         scene_id="full_09_aave_rescue",
         chapter_kicker="Weekend Flash-Crash Shield · Aave V3 Base Pool",
-        headline="Automatic USDC Debt Repayment Prevents Equity Collateral Liquidation",
+        headline="Replay-Safe USDC Debt Repayment Prevents Equity Liquidation",
         shot_a="shot_08_aave_rescue",
-        highlight_box_a=(1175, 580, 1790, 995),
+        highlight_box_a=(1175, 420, 1790, 995),
+        box_key_a="box_aave_rescue",
         shot_b="shot_08_aave_rescue",
-        crop_box_b=(1175, 620, 1790, 1015),
+        crop_box_b=(1175, 420, 1790, 1015),
         metrics_badges=(
             ("Pre-Rescue Health", "1.510x < 1.650x Floor", "red"),
             ("Auto-Repay Amount", "$114.05 Base USDC", "amber"),
-            ("Post-Rescue Health", "1.850x Restored", "green"),
+            ("Post-Rescue Health", "1.850x · 0x9366f9cb", "green"),
         ),
         narration=(
-            "For Aave V3 loopers borrowing USDC against B20 stock collateral, weekend drawdowns threaten liquidation. "
-            "Below 1.65x Health Factor, GuardedStock computes exact USDC repayment to restore 1.85x safety."
+            "For Aave V3 borrowers using B20 collateral, weekend drawdowns threaten liquidation. "
+            "GuardedStock computes exact USDC repayment with nonce replay protection and cleans allowance back to zero."
         ),
     ),
     SceneSpec(
@@ -1111,15 +1269,17 @@ FULL_DEMO_SCENES: tuple[SceneSpec, ...] = (
         headline="Strict US IP Execution Lock + Open Base Mainnet Audit for Judges",
         shot_a="shot_09_us_http_451_geofence",
         highlight_box_a=(0, 0, 1920, 110),
-        shot_b="shot_09_us_http_451_geofence",
-        crop_box_b=(1175, 610, 1790, 960),
+        box_key_a="box_us_banner",
+        shot_b="shot_09b_us_http_451_receipt",
+        crop_box_b=(1050, 350, 1750, 750),
+        box_key_b="box_us_451_receipt",
         metrics_badges=(
             ("US Execution Route", "HTTP 451 Hard Block", "red"),
             ("Judge Audit Telemetry", "Read-Only Open (200)", "green"),
-            ("Builder Handle", "@DuNhupd on Base", "amber"),
+            ("Season Deadline", "Dec 12, 2026 @DuNhupd", "amber"),
         ),
         narration=(
-            "Finally, our compliance gate enforces RFC 7725 HTTP 451 locks on United States execution routes while keeping Base Mainnet audit open. "
+            "Finally, our compliance gate enforces RFC 7725 HTTP 451 locks on US execution while keeping Base Mainnet audit open. "
             "GuardedStock makes twenty-four seven equities safe and verifiable."
         ),
     ),
@@ -1130,18 +1290,20 @@ X_TEASER_SCENES: tuple[SceneSpec, ...] = (
     SceneSpec(
         scene_id="x_01_hook",
         chapter_kicker="@DuNhupd × @buildonbase · Stocks Maxxing Season",
-        headline="$32.27M+ Coinbase B20 Equities Trading 24/7 on Base Mainnet",
+        headline=f"{_CAP_M}+ Coinbase B20 Equities Trading 24/7 on Base Mainnet",
         shot_a="shot_01_parchment_overview",
         highlight_box_a=(120, 180, 1800, 860),
+        box_key_a="box_kpis",
         shot_b="shot_03_b20_table_focus",
         crop_box_b=(130, 335, 1175, 860),
+        box_key_b="box_b20_table",
         metrics_badges=(
-            ("Mainnet Block", "#59,039,906", "amber"),
-            ("Tracked B20 Cap", "$32,265,679", "green"),
+            ("Mainnet Block", _BLK, "amber"),
+            ("Tracked B20 Cap", _CAP, "green"),
             ("Live Precompiles", "7 B20 Equities", "amber"),
         ),
         narration=(
-            "Wall Street sleeps on weekends, while thirty-two million dollars of Coinbase B20 stocks "
+            "Wall Street sleeps on weekends, while thirty-six million dollars of Coinbase B20 stocks "
             "trade twenty-four seven on Base."
         ),
     ),
@@ -1151,44 +1313,50 @@ X_TEASER_SCENES: tuple[SceneSpec, ...] = (
         headline="Instant Hard-Block on +340 bps Off-Hours NVDAc FOMO Spikes",
         shot_a="shot_04_spike_block_nvda",
         highlight_box_a=(1175, 335, 1790, 935),
+        box_key_a="box_spike_receipt",
         shot_b="shot_04_spike_block_nvda",
-        crop_box_b=(1175, 620, 1790, 945),
+        crop_box_b=(1175, 420, 1790, 945),
+        box_key_b="box_spike_receipt",
         metrics_badges=(
             ("NVDAc Spike", "+340 bps Blocked", "red"),
             ("Mandate Ceiling", "+120 bps Max", "amber"),
-            ("Capital Protected", "100% Non-Custodial", "green"),
+            ("Post-Fill Check", "Onchain EVM Verified", "green"),
         ),
         narration=(
             "When NVDAc spikes three hundred forty basis points above Chainlink NAV, "
-            "GuardedStock's EIP-712 mandate blocks overpriced FOMO buys instantly."
+            "GuardedStock's onchain mandate blocks overpriced FOMO buys instantly."
         ),
     ),
     SceneSpec(
         scene_id="x_03_route",
-        chapter_kicker="@o1_exchange × @bankrbot · ERC-8021 Attribution",
-        headline="Discount Alpha Execution with Byte-Exact 0x8021 Suffix",
-        shot_a="shot_05_discount_pass_msft",
-        highlight_box_a=(1175, 580, 1790, 975),
-        shot_b="shot_05_discount_pass_msft",
-        crop_box_b=(1180, 690, 1785, 985),
+        chapter_kicker="@bankrbot × Aerodrome CL (ts=10) · ERC-8021 Attribution",
+        headline=f"{_BEST_SYM} Discount Execution with Byte-Exact 0x8021 Suffix",
+        shot_a="shot_05_discount_pass_mstr",
+        highlight_box_a=(1175, 420, 1790, 975),
+        box_key_a="box_discount_receipt",
+        shot_b="shot_10_judge_audit_erc8021",
+        crop_box_b=(80, 120, 1840, 920),
+        box_key_b="box_judge_decoder",
         metrics_badges=(
-            ("Optimal Venue", "o1 Exchange", "green"),
-            ("Agent Dispatch", "Bankr API Ready", "amber"),
+            ("Optimal Venue", "Aerodrome CL (ts=10)", "green"),
+            ("Agent Dispatch", "Bankr SubmitRequest", "amber"),
             ("Attribution Tail", "0x80218021...8021", "amber"),
         ),
         narration=(
-            "When MSFTc trades at an onchain discount, we route via o1 Exchange and Bankr "
+            f"When {_BEST_SYM} trades at a discount, we route via Aerodrome Slipstream and Bankr "
             "with byte-exact ERC-8021 attribution."
         ),
     ),
     SceneSpec(
         scene_id="x_04_x402_aave",
         chapter_kicker="x402 ($0.01 USDC EIP-3009) × Aave V3 Rescue",
-        headline="Machine-Payable Spread Alpha & Automated Weekend Anti-Liquidation",
+        headline="Machine-Payable Spread Alpha & Replay-Safe Anti-Liquidation",
         shot_a="shot_07_x402_settled_200",
-        highlight_box_a=(130, 600, 1175, 995),
+        highlight_box_a=(130, 420, 1175, 995),
+        box_key_a="box_x402_200",
         shot_b="shot_08_aave_rescue",
-        crop_box_b=(1175, 620, 1790, 1015),
+        crop_box_b=(1175, 420, 1790, 1015),
+        box_key_b="box_aave_rescue",
         metrics_badges=(
             ("x402 Signal Price", "$0.01 Base USDC", "green"),
             ("Aave Pre-Rescue", "HF 1.510x Breach", "red"),
@@ -1205,12 +1373,14 @@ X_TEASER_SCENES: tuple[SceneSpec, ...] = (
         headline="Rule-Compliant Non-US Guardrail · Live Base Mainnet Proof",
         shot_a="shot_09_us_http_451_geofence",
         highlight_box_a=(0, 0, 1920, 110),
-        shot_b="shot_09_us_http_451_geofence",
-        crop_box_b=(1175, 610, 1790, 960),
+        box_key_a="box_us_banner",
+        shot_b="shot_09b_us_http_451_receipt",
+        crop_box_b=(1050, 350, 1750, 750),
+        box_key_b="box_us_451_receipt",
         metrics_badges=(
             ("US IP Execution", "HTTP 451 Locked", "red"),
             ("Mainnet Audit", "Read-Only Open", "green"),
-            ("Built By", "@DuNhupd", "amber"),
+            ("Built By", "@DuNhupd · Dec 12", "amber"),
         ),
         narration=(
             "Complete with strict HTTP 451 US geofencing and open Base Mainnet audit. "
@@ -1224,11 +1394,14 @@ def main() -> None:
     if WORK_DIR.exists():
         shutil.rmtree(WORK_DIR)
     WORK_DIR.mkdir(parents=True, exist_ok=True)
+    SHOT_DOM_BOXES.clear()
 
     shots = capture_live_playwright_shots()
 
     print("[2/4] Synthesizing neural voiceover (en-US-AndrewNeural) & rendering 1920x1080 30fps videos...")
-    full_mp4 = VIDEO_OUT_DIR / "GuardedStock_Base_S+_Demo.mp4"
+    stale_mp4 = VIDEO_OUT_DIR / "GuardedStock_Base_S+_Demo.mp4"
+    stale_mp4.unlink(missing_ok=True)
+    full_mp4 = VIDEO_OUT_DIR / "GuardedStock_Base_Champion_Demo.mp4"
     teaser_mp4 = VIDEO_OUT_DIR / "GuardedStock_X_Teaser_35s.mp4"
 
     full_meta = render_video_from_scenes(

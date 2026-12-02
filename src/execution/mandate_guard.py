@@ -9,15 +9,17 @@ from __future__ import annotations
 
 import json
 import math
+import os
 import time
 from dataclasses import asdict, dataclass
 from typing import Any, Mapping
 
 from ..base_b20.constants import (
     AERODROME_SLIPSTREAM_SWAP_ROUTER,
+    B20_DECIMALS,
     B20_EQUITY_CATALOG,
     BASE_CHAIN_ID,
-    O1_AGGREGATOR_SETTLEMENT_ROUTER,
+    BASE_USDC_DECIMALS,
     WAD_PRECISION,
 )
 from ..base_b20.crypto_abi import (
@@ -37,7 +39,12 @@ from ..base_b20.crypto_abi import (
 from ..compliance.geofence import ComplianceDecision, evaluate_request_compliance
 from .erc8021 import DEFAULT_BUILDER_CODE, append_erc8021_suffix
 
-DEFAULT_VERIFYING_CONTRACT = "0x8021000000000000000000006775617264656401"
+# Deterministic local EVM CREATE(deployer, nonce=0) address matching `scripts/deploy.mjs --network local-evm`.
+# Overridden automatically by `STOCK_GUARD_CONTRACT_ADDRESS` once deployed to Base Sepolia or Base Mainnet.
+LOCAL_EVM_SANDBOX_CONTRACT = "0x665B3AAeA46407453013B2Fa159A6d9Af2073b6f"
+DEFAULT_VERIFYING_CONTRACT = os.environ.get(
+    "STOCK_GUARD_CONTRACT_ADDRESS", LOCAL_EVM_SANDBOX_CONTRACT
+)
 
 EIP712_DOMAIN_TYPE_STR = (
     "EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)"
@@ -60,7 +67,7 @@ DOMAIN_NAME_HASH = keccak256("GuardedStockMandate")
 DOMAIN_VERSION_HASH = keccak256("1")
 
 SEL_EXECUTE_AAVE_RESCUE = function_selector(
-    "executeAaveRescueRepay((address,address,uint256,uint256,int256,uint256,uint256,uint256,uint256,uint256),bytes,uint256)"
+    "executeAaveRescueRepay((address,address,uint256,uint256,int256,uint256,uint256,uint256,uint256,uint256),bytes,uint256,uint256)"
 )
 SEL_EXECUTE_GUARDED_SWAP = function_selector(
     "executeGuardedSwap((address,address,uint256,uint256,int256,uint256,uint256,uint256,uint256,uint256),bytes,(bytes32,address,address,address,bool,uint256,uint256,uint256,uint256,uint256,uint256),bytes,bytes)"
@@ -88,8 +95,8 @@ class ExecutionIntentData:
     nav_feed: str
     router: str
     is_buy: bool
-    usdc_amount: int                # 6 decimals
-    min_out_or_max_in: int          # 8 decimals B20 units
+    usdc_amount: int                # Buy: exact USDC in (6 dec); Sell: min USDC out (6 dec)
+    min_out_or_max_in: int          # Buy: min B20 out (8 dec); Sell: exact B20 sold in (8 dec)
     quoted_price_e8: int            # 8 decimals USD price per B20
     slippage_bps: int
     deadline: int
@@ -108,6 +115,7 @@ class AaveRescuePlan:
     capped_by_mandate: bool
     attributed_calldata: str
     builder_code: str
+    intent_nonce: int = 1
 
 
 @dataclass(frozen=True)
@@ -132,6 +140,7 @@ class AuditReceipt:
     compliance_mode: str
     timestamp_utc: int
     receipt_hash: str
+    b20_amount_raw: int = 0
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -293,12 +302,6 @@ def build_guarded_swap_calldata(
     agent_sig = bytes.fromhex(agent_sig_hex.removeprefix("0x"))
     router_cd = bytes.fromhex(router_calldata_hex.removeprefix("0x"))
 
-    # Head layout:
-    # param 0: static tuple StockMandate (10 * 32 = 320 bytes)
-    # param 1: dynamic bytes ownerMandateSig (1 * 32 offset)
-    # param 2: static tuple ExecutionIntent (11 * 32 = 352 bytes)
-    # param 3: dynamic bytes agentIntentSig (1 * 32 offset)
-    # param 4: dynamic bytes routerCalldata (1 * 32 offset)
     head_size = (10 + 1 + 11 + 1 + 1) * 32  # 768 bytes
     enc_owner_sig = _encode_dynamic_bytes(owner_sig)
     enc_agent_sig = _encode_dynamic_bytes(agent_sig)
@@ -331,6 +334,7 @@ def compute_aave_rescue_repay_usdc(
     total_debt_usd: float,
     liquidation_threshold_bps: int,
     target_health_factor: float = 1.85,
+    intent_nonce: int = 1,
     builder_code: str = DEFAULT_BUILDER_CODE,
 ) -> AaveRescuePlan:
     """
@@ -353,6 +357,7 @@ def compute_aave_rescue_repay_usdc(
             capped_by_mandate=False,
             attributed_calldata="",
             builder_code=builder_code,
+            intent_nonce=intent_nonce,
         )
 
     pre_hf = effective_collateral / total_debt_usd
@@ -368,6 +373,7 @@ def compute_aave_rescue_repay_usdc(
             capped_by_mandate=False,
             attributed_calldata="",
             builder_code=builder_code,
+            intent_nonce=intent_nonce,
         )
 
     effective_target_hf = max(target_health_factor, min_hf + 0.15)
@@ -386,13 +392,15 @@ def compute_aave_rescue_repay_usdc(
 
     owner_sig = bytes.fromhex(owner_sig_hex.removeprefix("0x"))
     enc_sig = _encode_dynamic_bytes(owner_sig)
-    head_size = (10 + 1 + 1) * 32  # Mandate (10 words) + sig offset (1) + repayUsdcAmount (1)
+    # Mandate (10 words) + sig offset (1) + repayUsdcAmount (1) + intentNonce (1) = 13 words
+    head_size = (10 + 1 + 1 + 1) * 32
     selector_bytes = bytes.fromhex(SEL_EXECUTE_AAVE_RESCUE[2:])
     raw_cd = (
         selector_bytes
         + _encode_mandate_words(mandate)
         + abi_encode_uint256(head_size)
         + abi_encode_uint256(needed_raw)
+        + abi_encode_uint256(intent_nonce)
         + enc_sig
     )
     attributed = append_erc8021_suffix(raw_cd, builder_code)
@@ -408,13 +416,15 @@ def compute_aave_rescue_repay_usdc(
         capped_by_mandate=capped,
         attributed_calldata=attributed,
         builder_code=builder_code,
+        intent_nonce=intent_nonce,
     )
 
 
 class MandateGuardEngine:
     """
     Stateful non-custodial risk guardrail verifying EIP-712 signatures, geo-compliance,
-    spend caps, Chainlink Total-Return NAV spread bounds, and Aave V3 health factor.
+    trusted B20 -> Chainlink NAV feed bindings, buy spend caps (never blocking sells),
+    Chainlink Total-Return NAV spread bounds, actual settlement execution prices, and Aave V3 HF.
     """
 
     def __init__(
@@ -424,19 +434,27 @@ class MandateGuardEngine:
         verifying_contract: str = DEFAULT_VERIFYING_CONTRACT,
         builder_code: str = DEFAULT_BUILDER_CODE,
         approved_routers: set[str] | None = None,
+        trusted_nav_feeds: dict[str, str] | None = None,
     ) -> None:
         self.chain_id = chain_id
         self.verifying_contract = to_checksum_address(verifying_contract)
         self.builder_code = builder_code
-        default_routers = {
-            AERODROME_SLIPSTREAM_SWAP_ROUTER.lower(),
-            O1_AGGREGATOR_SETTLEMENT_ROUTER.lower(),
-        }
+        default_routers = {AERODROME_SLIPSTREAM_SWAP_ROUTER.lower()}
         self.approved_routers = {r.lower() for r in approved_routers} if approved_routers else default_routers
         self.allowed_b20_tokens = {cfg.token_address.lower(): cfg for cfg in B20_EQUITY_CATALOG.values()}
+        if trusted_nav_feeds is not None:
+            self.trusted_nav_feeds = {k.lower(): v.lower() for k, v in trusted_nav_feeds.items()}
+        else:
+            self.trusted_nav_feeds = {
+                cfg.token_address.lower(): cfg.chainlink_nav_feed.lower()
+                for cfg in B20_EQUITY_CATALOG.values()
+            }
         self.revoked_mandate_nonces: set[tuple[str, int]] = set()
         self.used_intent_nonces: set[tuple[str, int]] = set()
         self.daily_usdc_spent: dict[tuple[str, int], int] = {}
+
+    def set_nav_feed(self, b20_token: str, nav_feed: str) -> None:
+        self.trusted_nav_feeds[b20_token.lower()] = nav_feed.lower()
 
     def revoke_mandate(self, owner: str, nonce: int) -> None:
         self.revoked_mandate_nonces.add((owner.lower(), nonce))
@@ -456,6 +474,8 @@ class MandateGuardEngine:
         registry_multiplier_wad: int,
         aave_total_debt_usd: float = 0.0,
         aave_health_factor_wad: int | None = None,
+        settled_usdc_delta: int | None = None,
+        settled_b20_delta: int | None = None,
         request_headers: Mapping[str, str] | None = None,
         client_ip: str | None = "127.0.0.1",
         declared_us_person: bool = False,
@@ -494,6 +514,7 @@ class MandateGuardEngine:
             reason: str,
             comp_mode: str,
             calldata_out: str | None = None,
+            final_spread_bps: int = spread_bps,
         ) -> AuditReceipt:
             body_seed = json.dumps(
                 {
@@ -501,7 +522,7 @@ class MandateGuardEngine:
                     "code": code,
                     "mandate_digest": m_digest_hex,
                     "intent_digest": i_digest_hex,
-                    "spread_bps": spread_bps,
+                    "spread_bps": final_spread_bps,
                     "ts": ts,
                     "calldata": calldata_out,
                 },
@@ -519,7 +540,7 @@ class MandateGuardEngine:
                 usdc_amount_raw=intent.usdc_amount,
                 quoted_price_usd=round(intent.quoted_price_e8 / 1e8, 6),
                 nav_price_usd=round(nav_price_e8 / 1e8, 6) if nav_price_e8 > 0 else 0.0,
-                nav_spread_bps=spread_bps,
+                nav_spread_bps=final_spread_bps,
                 aave_health_factor=hf_float,
                 mandate_digest=m_digest_hex,
                 intent_digest=i_digest_hex,
@@ -528,6 +549,7 @@ class MandateGuardEngine:
                 compliance_mode=comp_mode,
                 timestamp_utc=ts,
                 receipt_hash=keccak256_hex(body_seed),
+                b20_amount_raw=intent.min_out_or_max_in,
             )
 
         # 1. Edge Regulatory Geofence (HTTP 451)
@@ -590,34 +612,51 @@ class MandateGuardEngine:
         if (owner_key, intent.intent_nonce) in self.used_intent_nonces:
             return _make_receipt("BLOCKED", 403, "INTENT_NONCE_REPLAY", f"Intent nonce {intent.intent_nonce} already consumed", comp.mode)
 
-        # 4. Asset & Router Whitelist Guards
-        if intent.b20_token.lower() not in self.allowed_b20_tokens:
+        # 4. Asset, Trusted Chainlink Feed & Router Whitelist Guards
+        b20_key = intent.b20_token.lower()
+        if b20_key not in self.allowed_b20_tokens:
             return _make_receipt("BLOCKED", 403, "UNVERIFIED_B20_ASSET", f"Token {intent.b20_token} not in official Coinbase B20 registry", comp.mode)
+        expected_feed = self.trusted_nav_feeds.get(b20_key)
+        if not expected_feed:
+            return _make_receipt("BLOCKED", 403, "NAV_FEED_NOT_REGISTERED", f"No trusted Chainlink NAV feed registered for {intent.b20_token}", comp.mode)
+        if intent.nav_feed.lower() != expected_feed:
+            return _make_receipt(
+                "BLOCKED",
+                403,
+                "NAV_FEED_MISMATCH",
+                f"Untrusted navFeed {intent.nav_feed}; official registry feed is {expected_feed}",
+                comp.mode,
+            )
         if intent.router.lower() not in self.approved_routers:
             return _make_receipt("BLOCKED", 403, "ROUTER_NOT_APPROVED", f"Router {intent.router} not whitelisted", comp.mode)
 
-        # 5. USDC Budget & Slippage Caps
+        # 5. Amount, Buy Exposure Budget & Slippage Caps
         if intent.usdc_amount <= 0:
             return _make_receipt("BLOCKED", 403, "ZERO_USDC_AMOUNT", "Trade USDC amount must be > 0", comp.mode)
-        if intent.usdc_amount > mandate.max_single_trade_usdc:
-            return _make_receipt(
-                "BLOCKED",
-                403,
-                "SINGLE_TRADE_CAP_EXCEEDED",
-                f"Requested {intent.usdc_amount / 1e6:.2f} USDC exceeds single-trade mandate cap {mandate.max_single_trade_usdc / 1e6:.2f} USDC",
-                comp.mode,
-            )
+        if not intent.is_buy and intent.min_out_or_max_in <= 0:
+            return _make_receipt("BLOCKED", 403, "ZERO_B20_AMOUNT", "Sell B20 input amount must be > 0", comp.mode)
+        if intent.quoted_price_e8 <= 0:
+            return _make_receipt("BLOCKED", 403, "INVALID_QUOTED_PRICE", "Quoted price must be > 0", comp.mode)
 
         day_bucket = ts // 86_400
         spent_today = self.daily_usdc_spent.get((owner_key, day_bucket), 0)
-        if spent_today + intent.usdc_amount > mandate.max_daily_spend_usdc:
-            return _make_receipt(
-                "BLOCKED",
-                403,
-                "DAILY_SPEND_CAP_EXCEEDED",
-                f"Projected 24h spend {(spent_today + intent.usdc_amount) / 1e6:.2f} USDC exceeds daily cap {mandate.max_daily_spend_usdc / 1e6:.2f} USDC",
-                comp.mode,
-            )
+        if intent.is_buy:
+            if intent.usdc_amount > mandate.max_single_trade_usdc:
+                return _make_receipt(
+                    "BLOCKED",
+                    403,
+                    "SINGLE_TRADE_CAP_EXCEEDED",
+                    f"Requested {intent.usdc_amount / 1e6:.2f} USDC exceeds single-trade mandate cap {mandate.max_single_trade_usdc / 1e6:.2f} USDC",
+                    comp.mode,
+                )
+            if spent_today + intent.usdc_amount > mandate.max_daily_spend_usdc:
+                return _make_receipt(
+                    "BLOCKED",
+                    403,
+                    "DAILY_SPEND_CAP_EXCEEDED",
+                    f"Projected 24h spend {(spent_today + intent.usdc_amount) / 1e6:.2f} USDC exceeds daily cap {mandate.max_daily_spend_usdc / 1e6:.2f} USDC",
+                    comp.mode,
+                )
 
         if intent.slippage_bps > mandate.max_slippage_bps:
             return _make_receipt(
@@ -665,6 +704,47 @@ class MandateGuardEngine:
                 comp.mode,
             )
 
+        # Optional post-fill delta check mirroring StockGuardMandate._settleRouterSwap()
+        effective_spread_bps = spread_bps
+        if settled_usdc_delta is not None and settled_b20_delta is not None:
+            if settled_usdc_delta <= 0 or settled_b20_delta <= 0:
+                return _make_receipt("BLOCKED", 403, "INSUFFICIENT_SWAP_OUTPUT", "Settled deltas must be positive", comp.mode)
+            actual_price_e8 = (
+                settled_usdc_delta * (10**8) * (10**B20_DECIMALS)
+            ) // (settled_b20_delta * (10**BASE_USDC_DECIMALS))
+            actual_spread_bps = int(((actual_price_e8 - nav_price_e8) * 10_000) / nav_price_e8)
+            effective_spread_bps = actual_spread_bps
+            allowed_slip = min(intent.slippage_bps, mandate.max_slippage_bps)
+            if intent.is_buy:
+                if actual_spread_bps > mandate.max_nav_premium_bps:
+                    return _make_receipt(
+                        "BLOCKED",
+                        403,
+                        "NAV_PREMIUM_EXCEEDED",
+                        f"Actual settled NAV spread +{actual_spread_bps} bps exceeds ceiling {mandate.max_nav_premium_bps} bps",
+                        comp.mode,
+                        final_spread_bps=actual_spread_bps,
+                    )
+                if actual_price_e8 * 10_000 > intent.quoted_price_e8 * (10_000 + allowed_slip):
+                    return _make_receipt(
+                        "BLOCKED",
+                        403,
+                        "ACTUAL_SLIPPAGE_EXCEEDED",
+                        f"Actual fill price ${actual_price_e8 / 1e8:.4f} exceeded quoted ${intent.quoted_price_e8 / 1e8:.4f} + {allowed_slip} bps",
+                        comp.mode,
+                        final_spread_bps=actual_spread_bps,
+                    )
+            else:
+                if actual_price_e8 * 10_000 < intent.quoted_price_e8 * (10_000 - allowed_slip):
+                    return _make_receipt(
+                        "BLOCKED",
+                        403,
+                        "ACTUAL_SLIPPAGE_EXCEEDED",
+                        f"Actual sell price ${actual_price_e8 / 1e8:.4f} slipped below quoted ${intent.quoted_price_e8 / 1e8:.4f} - {allowed_slip} bps",
+                        comp.mode,
+                        final_spread_bps=actual_spread_bps,
+                    )
+
         # 7. Aave V3 Equity Collateral Health Factor Guardrail
         if (
             intent.is_buy
@@ -680,9 +760,10 @@ class MandateGuardEngine:
                 comp.mode,
             )
 
-        # All 12 checks passed — record nonce + spend and build ERC-8021 attributed calldata
+        # Record nonce + buy-only spend and build ERC-8021 attributed calldata
         self.used_intent_nonces.add((owner_key, intent.intent_nonce))
-        self.daily_usdc_spent[(owner_key, day_bucket)] = spent_today + intent.usdc_amount
+        if intent.is_buy:
+            self.daily_usdc_spent[(owner_key, day_bucket)] = spent_today + intent.usdc_amount
 
         attributed_cd = build_guarded_swap_calldata(
             mandate,
@@ -696,7 +777,8 @@ class MandateGuardEngine:
             "APPROVED",
             200,
             "GUARDRAILS_PASSED",
-            f"All 12 EIP-712 & B20 NAV guardrails passed (spread {spread_bps:+d} bps). Appended ERC-8021 ({self.builder_code}).",
+            f"All 12 EIP-712 & B20 NAV guardrails passed (spread {effective_spread_bps:+d} bps). Appended ERC-8021 ({self.builder_code}).",
             comp.mode,
             calldata_out=attributed_cd,
+            final_spread_bps=effective_spread_bps,
         )

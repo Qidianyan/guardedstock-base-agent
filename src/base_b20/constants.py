@@ -10,7 +10,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 BASE_CHAIN_ID = 8453
+BASE_SEPOLIA_CHAIN_ID = 84532
 BASE_MAINNET_RPC_URL = "https://mainnet.base.org"
+BASE_SEPOLIA_RPC_URL = "https://sepolia.base.org"
 BASE_FALLBACK_RPC_URLS: tuple[str, ...] = (
     "https://mainnet.base.org",
     "https://base-rpc.publicnode.com",
@@ -23,7 +25,7 @@ B20_POLICY_REGISTRY = "0x8453000000000000000000000000000000000002"
 B20_TOKEN_SUPPLY_MANAGER = "0xD1Ca4dAcdf3231011D175351f1f02D15C7c5664C"
 B20_TOKEN_FACTORY = "0x4bA3E29E254F25E94E61C4c9d67b37027331534D"
 
-# Base Mainnet Core DeFi & Settlement Contracts
+# Base Mainnet Core DeFi & Settlement Contracts (Verified Live Onchain Bytecode)
 BASE_NATIVE_USDC = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"
 BASE_USDC_DECIMALS = 6
 B20_DECIMALS = 8
@@ -32,7 +34,9 @@ WAD_PRECISION = 10**18
 
 AAVE_V3_BASE_POOL = "0xA238Dd80C259a72e81d7e4664a9801593F98d1c5"
 AERODROME_SLIPSTREAM_SWAP_ROUTER = "0xBE6D8f0d05cC4be24d5167a3eF062215bE6D18a5"
-O1_AGGREGATOR_SETTLEMENT_ROUTER = "0x6fF5693b99212Da76ad316178A184AB56D299b43"
+AERODROME_SLIPSTREAM_CL_FACTORY = "0x9CB220581b91b0C83223012FE69688b92aD07a76"
+UNISWAP_V3_BASE_FACTORY = "0x33128a8fC17869897dcE68Ed026d694621f6FDfD"
+UNISWAP_V3_SWAP_ROUTER_02 = "0x2626664c2603336E57B271c5C0b26F421741e481"
 
 # Canonical EVM 4-byte Function Selectors
 SEL_NAME = "0x06fdde03"                # name()
@@ -46,6 +50,10 @@ SEL_TOKEN0 = "0x0dfe1681"              # token0()
 SEL_TOKEN1 = "0xd21220a7"              # token1()
 SEL_SLOT0 = "0x3850c7bd"               # slot0() -> (uint160 sqrtPriceX96, int24 tick, ...)
 SEL_LIQUIDITY = "0x1a686502"           # liquidity() -> uint128
+SEL_TICK_SPACING = "0xd0c93a7c"        # tickSpacing() -> int24
+SEL_FEE = "0xddca3f43"                 # fee() -> uint24 (ppm)
+SEL_FACTORY = "0xc45a0155"             # factory() -> address
+SEL_CL_GET_POOL = "0x28af8d0b"         # getPool(address,address,int24) -> address
 SEL_AAVE_USER_DATA = "0xbf92857c"      # getUserAccountData(address)
 
 
@@ -61,6 +69,7 @@ class B20AssetConfig:
     isin: str
     adgm_isin: str
     sec_cik: str
+    aerodrome_tick_spacing: int = 10
     pool_fee_bps: int = 5
 
 
@@ -76,6 +85,7 @@ B20_EQUITY_CATALOG: dict[str, B20AssetConfig] = {
         isin="US67066G1040",
         adgm_isin="AE000A4AV8A0",
         sec_cik="0001045810",
+        aerodrome_tick_spacing=10,
         pool_fee_bps=5,
     ),
     "AAPLc": B20AssetConfig(
@@ -89,6 +99,7 @@ B20_EQUITY_CATALOG: dict[str, B20AssetConfig] = {
         isin="US0378331005",
         adgm_isin="AE000A4AV8C6",
         sec_cik="0000320193",
+        aerodrome_tick_spacing=10,
         pool_fee_bps=5,
     ),
     "GOOGLc": B20AssetConfig(
@@ -102,6 +113,7 @@ B20_EQUITY_CATALOG: dict[str, B20AssetConfig] = {
         isin="US02079K3059",
         adgm_isin="AE000A4AV8D4",
         sec_cik="0001652044",
+        aerodrome_tick_spacing=10,
         pool_fee_bps=5,
     ),
     "MSFTc": B20AssetConfig(
@@ -115,6 +127,7 @@ B20_EQUITY_CATALOG: dict[str, B20AssetConfig] = {
         isin="US5949181045",
         adgm_isin="AE000A4AWG17",
         sec_cik="0000789019",
+        aerodrome_tick_spacing=10,
         pool_fee_bps=5,
     ),
     "AMZNc": B20AssetConfig(
@@ -128,6 +141,7 @@ B20_EQUITY_CATALOG: dict[str, B20AssetConfig] = {
         isin="US0231351067",
         adgm_isin="AE000A4AWGV3",
         sec_cik="0001018724",
+        aerodrome_tick_spacing=10,
         pool_fee_bps=5,
     ),
     "METAc": B20AssetConfig(
@@ -141,6 +155,7 @@ B20_EQUITY_CATALOG: dict[str, B20AssetConfig] = {
         isin="US30303M1027",
         adgm_isin="AE000A4AV8B8",
         sec_cik="0001326801",
+        aerodrome_tick_spacing=10,
         pool_fee_bps=5,
     ),
     "MSTRc": B20AssetConfig(
@@ -154,6 +169,7 @@ B20_EQUITY_CATALOG: dict[str, B20AssetConfig] = {
         isin="US5949724083",
         adgm_isin="AE000A4AWGY7",
         sec_cik="0001050446",
-        pool_fee_bps=10,
+        aerodrome_tick_spacing=10,
+        pool_fee_bps=5,
     ),
 }

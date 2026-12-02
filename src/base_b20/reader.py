@@ -17,6 +17,7 @@ from typing import Any, Sequence
 
 from .constants import (
     AAVE_V3_BASE_POOL,
+    AERODROME_SLIPSTREAM_CL_FACTORY,
     B20_DECIMALS,
     B20_EQUITY_CATALOG,
     B20_POLICY_REGISTRY,
@@ -32,13 +33,17 @@ from .constants import (
     COINBASE_TOKENIZED_STOCKS_API_URL,
     SEL_AAVE_USER_DATA,
     SEL_B20_MULTIPLIER,
+    SEL_CL_GET_POOL,
     SEL_DECIMALS,
+    SEL_FACTORY,
+    SEL_FEE,
     SEL_GET_ORACLE_PARAMS,
     SEL_LATEST_ROUND_DATA,
     SEL_LIQUIDITY,
     SEL_NAME,
     SEL_SLOT0,
     SEL_SYMBOL,
+    SEL_TICK_SPACING,
     SEL_TOKEN0,
     SEL_TOKEN1,
     SEL_TOTAL_SUPPLY,
@@ -51,6 +56,7 @@ from .crypto_abi import (
     abi_decode_string,
     abi_decode_uint256,
     abi_encode_address,
+    abi_encode_int256,
     abi_encode_uint256,
     function_selector,
     keccak256_hex,
@@ -68,7 +74,6 @@ def _encode_multicall_aggregate(calls: Sequence[tuple[str, str]]) -> str:
     for target, data_hex in calls:
         raw_cd = bytes.fromhex(data_hex.removeprefix("0x"))
         pad = (32 - (len(raw_cd) % 32)) % 32
-        # Tuple `(address, bytes)`: head is 2 words (target, offset=64), tail is length + padded bytes
         tup = (
             abi_encode_address(target)
             + abi_encode_uint256(64)
@@ -78,8 +83,6 @@ def _encode_multicall_aggregate(calls: Sequence[tuple[str, str]]) -> str:
         )
         encoded_tuples.append(tup)
 
-    # Dynamic array `(address,bytes)[]`:
-    # top-level arg offset = 32, then length = n, then n element offsets relative to array data start, then tuple payloads
     elem_offsets: list[bytes] = []
     running = n * 32
     for tup in encoded_tuples:
@@ -139,10 +142,8 @@ def compute_clmm_usdc_price(
     usdc_clean = usdc_address.lower()
 
     if t0_clean == usdc_clean:
-        # raw_ratio = B20_raw / USDC_raw => USDC_per_B20 = (1 / raw_ratio) * 10^(b20_dec - usdc_dec)
         return (1.0 / raw_ratio_t1_over_t0) * decimal_scale
     if t1_clean == usdc_clean:
-        # raw_ratio = USDC_raw / B20_raw => USDC_per_B20 = raw_ratio * 10^(b20_dec - usdc_dec)
         return raw_ratio_t1_over_t0 * decimal_scale
     raise ValueError(f"Neither token0 ({token0_address}) nor token1 ({token1_address}) is USDC ({usdc_address})")
 
@@ -213,6 +214,15 @@ class B20LiveMarketRecord:
     adgm_isin: str
     first_mint_date: str | None
     prospectus_url: str
+    aerodrome_tick_spacing: int = 10
+    aerodrome_pool_fee_ppm: int = 500
+    aerodrome_cl_factory_verified: bool = True
+    secondary_pool_address: str = ""
+    secondary_pool_factory: str = ""
+    secondary_pool_dex_price_usd: float = 0.0
+    secondary_pool_liquidity: str = "0"
+    secondary_pool_tick_spacing: int = 0
+    secondary_pool_fee_ppm: int = 0
 
 
 @dataclass(frozen=True)
@@ -286,7 +296,7 @@ class BaseB20MainnetReader:
 
         last_err: Exception | None = None
         for endpoint in self.rpc_candidates:
-            for attempt in range(2):
+            for _attempt in range(2):
                 try:
                     req = urllib.request.Request(
                         endpoint,
@@ -341,6 +351,38 @@ class BaseB20MainnetReader:
         except (urllib.error.URLError, TimeoutError, ValueError):
             return {}
 
+    def fetch_aerodrome_pool_params(self, symbol: str) -> tuple[int, int, str]:
+        """
+        Query Base Mainnet live pool `tickSpacing()`, `fee()`, and cross-check
+        `Aerodrome CLFactory.getPool(USDC, b20Token, tickSpacing)`.
+        """
+        if symbol not in B20_EQUITY_CATALOG:
+            raise ValueError(f"Unsupported B20 symbol: {symbol}")
+        cfg = B20_EQUITY_CATALOG[symbol]
+        calls = [
+            (cfg.aerodrome_cl_pool, SEL_TICK_SPACING),
+            (cfg.aerodrome_cl_pool, SEL_FEE),
+        ]
+        mc_data = _encode_multicall_aggregate(calls)
+        res = self.rpc_batch(
+            [("eth_call", [{"to": MULTICALL3_ADDRESS, "data": mc_data}, "latest"])]
+        )[0]
+        _, outputs = _decode_multicall_aggregate(str(res))
+        tick_spacing = abi_decode_int256(outputs[0], 0)
+        fee_ppm = abi_decode_int256(outputs[1], 0)
+
+        get_pool_cd = (
+            SEL_CL_GET_POOL
+            + abi_encode_address(BASE_NATIVE_USDC).hex()
+            + abi_encode_address(cfg.token_address).hex()
+            + abi_encode_int256(tick_spacing).hex()
+        )
+        res2 = self.rpc_batch(
+            [("eth_call", [{"to": AERODROME_SLIPSTREAM_CL_FACTORY, "data": get_pool_cd}, "latest"])]
+        )[0]
+        resolved_pool = abi_decode_address(str(res2), 0)
+        return tick_spacing, fee_ppm, resolved_pool
+
     def fetch_live_snapshot(
         self,
         symbols: Sequence[str] | None = None,
@@ -353,18 +395,25 @@ class BaseB20MainnetReader:
         - Coinbase Onchain Oracle Registry (`0x3f3E8cf41cdd3b1D118c16471aB0113DfDDd5CaD`)
         - Each B20 native asset precompile (`name`, `symbol`, `decimals`, `totalSupply`, `multiplier`)
         - Chainlink Total-Return V3 Feeds (`latestRoundData`)
-        - Aerodrome Slipstream CLMM USDC Pools (`token0`, `token1`, `slot0`, `liquidity`)
+        - Aerodrome Slipstream CLMM USDC Pools (`token0`, `token1`, `slot0`, `liquidity`, `tickSpacing`, `fee`)
+        - Aerodrome CLFactory verification (`getPool(USDC, token, 10)`) & secondary onchain pool telemetry
         """
         target_symbols = list(symbols) if symbols else list(B20_EQUITY_CATALOG.keys())
         configs: list[B20AssetConfig] = [B20_EQUITY_CATALOG[s] for s in target_symbols]
 
-        # Build atomic single-block Multicall3 (`0xcA11bde05977b3631167028862bE2a173976CA11`) call list
         mc_calls: list[tuple[str, str]] = []
         for cfg in configs:
             tok = cfg.token_address
             tok_arg_hex = abi_encode_address(tok).hex()
             pool = cfg.aerodrome_cl_pool
+            sec_pool = cfg.secondary_pool
             feed = cfg.chainlink_nav_feed
+            get_pool_cd = (
+                SEL_CL_GET_POOL
+                + abi_encode_address(BASE_NATIVE_USDC).hex()
+                + tok_arg_hex
+                + abi_encode_int256(cfg.aerodrome_tick_spacing).hex()
+            )
 
             mc_calls.extend(
                 [
@@ -379,6 +428,16 @@ class BaseB20MainnetReader:
                     (pool, SEL_TOKEN1),
                     (pool, SEL_SLOT0),
                     (pool, SEL_LIQUIDITY),
+                    (pool, SEL_TICK_SPACING),
+                    (pool, SEL_FEE),
+                    (AERODROME_SLIPSTREAM_CL_FACTORY, get_pool_cd),
+                    (sec_pool, SEL_FACTORY),
+                    (sec_pool, SEL_TOKEN0),
+                    (sec_pool, SEL_TOKEN1),
+                    (sec_pool, SEL_SLOT0),
+                    (sec_pool, SEL_LIQUIDITY),
+                    (sec_pool, SEL_TICK_SPACING),
+                    (sec_pool, SEL_FEE),
                 ]
             )
 
@@ -401,7 +460,7 @@ class BaseB20MainnetReader:
         now_utc = int(time.time())
 
         records: list[B20LiveMarketRecord] = []
-        stride = 11
+        stride = 21
         for idx, cfg in enumerate(configs):
             chunk = raw_outputs[idx * stride : (idx + 1) * stride]
             onchain_name = abi_decode_string(chunk[0])
@@ -421,6 +480,17 @@ class BaseB20MainnetReader:
             pool_t1 = abi_decode_address(chunk[8], 0)
             sqrt_price_x96 = abi_decode_uint256(chunk[9], 0)
             active_liquidity = abi_decode_uint256(chunk[10], 0)
+            aero_tick_spacing = abi_decode_int256(chunk[11], 0)
+            aero_fee_ppm = abi_decode_int256(chunk[12], 0)
+            factory_pool = abi_decode_address(chunk[13], 0)
+
+            sec_factory = abi_decode_address(chunk[14], 0)
+            sec_t0 = abi_decode_address(chunk[15], 0)
+            sec_t1 = abi_decode_address(chunk[16], 0)
+            sec_sqrt_x96 = abi_decode_uint256(chunk[17], 0)
+            sec_liq = abi_decode_uint256(chunk[18], 0)
+            sec_tick_spacing = abi_decode_int256(chunk[19], 0)
+            sec_fee_ppm = abi_decode_int256(chunk[20], 0)
 
             multiplier_float = tok_mult_wad / float(WAD_PRECISION)
             supply_tokens = raw_supply / float(10**decimals)
@@ -432,6 +502,12 @@ class BaseB20MainnetReader:
                 sqrt_price_x96,
                 pool_t0,
                 pool_t1,
+                b20_decimals=decimals,
+            )
+            sec_dex_price_usd = compute_clmm_usdc_price(
+                sec_sqrt_x96,
+                sec_t0,
+                sec_t1,
                 b20_decimals=decimals,
             )
             spread_bps = compute_nav_spread_bps(dex_price_usd, nav_usd)
@@ -485,6 +561,15 @@ class BaseB20MainnetReader:
                     adgm_isin=adgm_isin,
                     first_mint_date=first_mint,
                     prospectus_url=f"{COINBASE_TOKENIZED_STOCKS_API_URL}/prospectus/{cfg.symbol}.pdf",
+                    aerodrome_tick_spacing=aero_tick_spacing,
+                    aerodrome_pool_fee_ppm=aero_fee_ppm,
+                    aerodrome_cl_factory_verified=(factory_pool.lower() == cfg.aerodrome_cl_pool.lower()),
+                    secondary_pool_address=to_checksum_address(cfg.secondary_pool),
+                    secondary_pool_factory=sec_factory,
+                    secondary_pool_dex_price_usd=round(sec_dex_price_usd, 6),
+                    secondary_pool_liquidity=str(sec_liq),
+                    secondary_pool_tick_spacing=sec_tick_spacing,
+                    secondary_pool_fee_ppm=sec_fee_ppm,
                 )
             )
 

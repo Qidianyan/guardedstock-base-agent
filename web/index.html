@@ -9,10 +9,10 @@
 <body>
   <!-- Edge Geofence & Compliance Banner -->
   <header id="compliance-banner" class="compliance-banner">
-    <div>
+    <div class="compliance-banner-info">
       <span id="compliance-pill" class="banner-status-pill">NON-US ELIGIBLE · EXECUTION UNLOCKED</span>
-      <span id="compliance-msg" style="margin-left: 10px;">
-        ADGM Non-Custodial Guardrail Active · ERC-8021 Attribution Suffix: <strong>bc_guardedstock (0x8021...)</strong>
+      <span id="compliance-msg" class="compliance-msg">
+        ADGM Non-Custodial Guardrail Active · ERC-8021 Suffix: <strong>bc_guardedstock (0x8021...)</strong>
       </span>
     </div>
     <div class="geo-switcher">
@@ -37,9 +37,9 @@
   <main class="shell">
     <!-- Institutional Masthead -->
     <section class="masthead">
-      <div>
+      <div class="masthead-main">
         <div class="masthead-kicker">
-          Base Stocks Maxxing Season · Agentic Stock Finance · Bankr × o1 Exchange × x402
+          Base Stocks Maxxing Season (Nov 5 – Dec 12, 2026) · Agentic Stock Finance · Bankr × Aerodrome CL × x402
         </div>
         <h1>GuardedStock Agent</h1>
         <p class="masthead-sub">
@@ -59,6 +59,10 @@
         <div class="chain-proof-row">
           <span class="label-muted">Oracle Registry:</span>
           <a href="https://basescan.org/address/0x3f3E8cf41cdd3b1D118c16471aB0113DfDDd5CaD" target="_blank" rel="noopener noreferrer">0x3f3E8c...Dd5CaD</a>
+        </div>
+        <div class="chain-proof-row">
+          <span class="label-muted">Contract Status:</span>
+          <strong id="proof-deploy-status">Local EVM Verified · deploy.mjs</strong>
         </div>
         <div class="chain-proof-row">
           <span class="label-muted">ERC-8021 Suffix:</span>
@@ -81,7 +85,7 @@
       <div class="kpi-card green-top">
         <div class="kpi-title">Best Discount Alpha</div>
         <div id="kpi-best-discount" class="kpi-value text-green">-- bps</div>
-        <div id="kpi-best-discount-sub" class="kpi-foot">Aerodrome CLMM vs Chainlink Total-Return NAV</div>
+        <div id="kpi-best-discount-sub" class="kpi-foot">Aerodrome CLMM (tickSpacing=10) vs Chainlink NAV</div>
       </div>
       <div class="kpi-card red-top">
         <div class="kpi-title">Mandate Max NAV Ceiling</div>
@@ -97,7 +101,7 @@
 
     <div class="workspace-grid">
       <!-- Left Column: Live Base Mainnet B20 Monitor + x402 Alpha Feed -->
-      <div>
+      <div class="col-main">
         <section class="panel">
           <div class="panel-header">
             <h2 class="panel-title">Base Mainnet B20 Equities × Chainlink Total-Return NAV</h2>
@@ -134,7 +138,7 @@
           <div class="panel-body">
             <p style="margin-bottom: 12px; color: var(--ink-secondary);">
               External agents query <code>GET /api/v1/x402/alpha-signal</code>. Unpaid calls receive standard
-              <code>HTTP 402 Payment Required</code> (`10000` raw Base USDC); valid EIP-3009 signatures settle with
+              <code>HTTP 402 Payment Required</code> (<code>10000</code> raw Base USDC); valid EIP-3009 signatures settle with
               <code>ERC-8021</code> attribution and unlock ranked B20 spread alpha.
             </p>
             <div class="preset-bar">
@@ -153,17 +157,17 @@
         </section>
       </div>
 
-      <!-- Right Column: EIP-712 Mandate Guardrail + Bankr × o1 + Aave Rescue -->
-      <div>
+      <!-- Right Column: EIP-712 Mandate Guardrail + Bankr × Aerodrome CL + Aave Rescue -->
+      <div class="col-side">
         <section class="panel">
           <div class="panel-header">
-            <h2 class="panel-title">EIP-712 Mandate Guardrail &amp; Bankr × o1 Execution</h2>
-            <span class="panel-tag">12-INVARIANT ENFORCEMENT</span>
+            <h2 class="panel-title">EIP-712 Mandate Guardrail &amp; Bankr × Aerodrome CL</h2>
+            <span class="panel-tag">POST-FILL PRICE VERIFIED</span>
           </div>
           <div class="panel-body">
             <div class="preset-bar">
               <button type="button" class="btn btn-secondary" data-preset="discount_pass">
-                Scenario A: MSFTc Discount Pass
+                Scenario A: MSTRc Discount Pass
               </button>
               <button type="button" class="btn btn-danger" data-preset="weekend_spike_block">
                 Scenario B: +340 bps Spike Block
@@ -178,21 +182,28 @@
                 <div class="field">
                   <label for="f-symbol">B20 Tokenized Stock</label>
                   <select id="f-symbol">
-                    <option value="MSFTc">MSFTc (Microsoft)</option>
-                    <option value="NVDAc">NVDAc (NVIDIA)</option>
+                    <option value="MSTRc">MSTRc (Strategy)</option>
                     <option value="AAPLc">AAPLc (Apple)</option>
+                    <option value="MSFTc">MSFTc (Microsoft)</option>
+                    <option value="METAc">METAc (Meta)</option>
                     <option value="GOOGLc">GOOGLc (Alphabet)</option>
                     <option value="AMZNc">AMZNc (Amazon)</option>
-                    <option value="METAc">METAc (Meta)</option>
-                    <option value="MSTRc">MSTRc (Strategy)</option>
+                    <option value="NVDAc">NVDAc (NVIDIA)</option>
                   </select>
                 </div>
                 <div class="field">
-                  <label for="f-usdc">Order Size (USDC)</label>
-                  <input id="f-usdc" type="number" step="0.5" min="1" value="15.0" />
+                  <label for="f-side">Order Direction</label>
+                  <select id="f-side">
+                    <option value="buy">BUY (USDC 6d → B20 8d)</option>
+                    <option value="sell">SELL (B20 8d → USDC 6d)</option>
+                  </select>
                 </div>
                 <div class="field">
-                  <label for="f-max-single">Mandate Max Single (USDC)</label>
+                  <label for="f-usdc">Notional Size (USDC)</label>
+                  <input id="f-usdc" type="number" step="0.5" min="0.01" value="15.0" />
+                </div>
+                <div class="field">
+                  <label for="f-max-single">Mandate Max Single Buy (USDC)</label>
                   <input id="f-max-single" type="number" step="1" min="1" value="25.0" />
                 </div>
                 <div class="field">
@@ -203,13 +214,13 @@
                   <label for="f-dex-override">Quoted DEX Price (USD)</label>
                   <input id="f-dex-override" type="number" step="0.01" value="" placeholder="Live Aerodrome CLMM" />
                 </div>
-                <div class="field">
+                <div class="field" style="grid-column: 1 / -1;">
                   <label for="f-aave-hf">Owner Aave V3 Health Factor</label>
-                  <input id="f-aave-hf" type="number" step="0.05" value="2.15" />
+                  <input id="f-aave-hf" type="number" step="0.05" min="0.1" value="2.15" />
                 </div>
               </div>
               <button id="btn-run-mandate" type="submit" class="btn" style="width: 100%;">
-                Sign EIP-712 Mandate &amp; Build Bankr × o1 Calldata (ERC-8021)
+                Sign EIP-712 Mandate &amp; Build Bankr × Aerodrome Calldata (ERC-8021)
               </button>
             </form>
 
@@ -230,11 +241,11 @@
             <div class="form-grid">
               <div class="field">
                 <label for="aave-collat">B20 Collateral Value (USD)</label>
-                <input id="aave-collat" type="number" step="10" value="1200" />
+                <input id="aave-collat" type="number" step="10" min="0" value="1200" />
               </div>
               <div class="field">
                 <label for="aave-debt">Borrowed USDC Debt (USD)</label>
-                <input id="aave-debt" type="number" step="10" value="620" />
+                <input id="aave-debt" type="number" step="10" min="0" value="620" />
               </div>
             </div>
             <button id="btn-aave-rescue" type="button" class="btn btn-amber" style="width: 100%;">

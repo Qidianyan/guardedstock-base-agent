@@ -70,6 +70,7 @@ body {
   font-size: 14px;
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
+  max-width: 100%;
 }
 
 a {
@@ -82,6 +83,17 @@ a:hover {
   color: var(--ink-charcoal);
 }
 
+code {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  background-color: var(--bg-surface);
+  padding: 1px 5px;
+  border: 1px solid var(--border-hairline);
+  border-radius: 2px;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
 /* Top Institutional Charcoal Ticker & Geofence Masthead */
 .compliance-banner {
   background-color: var(--banner-bg);
@@ -92,9 +104,23 @@ a:hover {
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 10px 14px;
   font-family: var(--font-mono);
   font-size: 12px;
+  max-width: 100%;
+}
+
+.compliance-banner-info {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.compliance-msg {
+  overflow-wrap: anywhere;
 }
 
 .compliance-banner.us-locked {
@@ -112,12 +138,16 @@ a:hover {
   color: var(--amber-tint);
   border: 1px solid var(--amber-gold);
   font-weight: 600;
+  max-width: 100%;
 }
 
 .geo-switcher {
-  display: inline-flex;
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .geo-switcher select {
@@ -132,10 +162,13 @@ a:hover {
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;
+  max-width: 100%;
+  min-width: 0;
 }
 
 .shell {
-  max-width: 1380px;
+  max-width: 1540px;
+  width: 100%;
   margin: 0 auto;
   padding: 22px 24px 48px;
 }
@@ -152,14 +185,20 @@ a:hover {
   margin-bottom: 20px;
 }
 
+.masthead-main {
+  flex: 1 1 320px;
+  min-width: 0;
+}
+
 .masthead-kicker {
   font-family: var(--font-mono);
   font-size: 11px;
   text-transform: uppercase;
-  letter-spacing: 0.1em;
+  letter-spacing: 0.08em;
   color: var(--amber-gold);
   font-weight: 700;
   margin-bottom: 4px;
+  overflow-wrap: anywhere;
 }
 
 .masthead h1 {
@@ -185,13 +224,16 @@ a:hover {
   padding: 10px 14px;
   font-family: var(--font-mono);
   font-size: 11.5px;
-  min-width: 320px;
+  width: 100%;
+  max-width: 360px;
+  min-width: 0;
 }
 
 .chain-proof-row {
   display: flex;
   justify-content: space-between;
-  gap: 12px;
+  flex-wrap: wrap;
+  gap: 6px 12px;
   margin-bottom: 3px;
 }
 
@@ -216,6 +258,7 @@ a:hover {
   border: 1px solid var(--border-hairline);
   border-top: 3px solid var(--ink-charcoal);
   padding: 14px 16px;
+  min-width: 0;
 }
 
 .kpi-card.amber-top {
@@ -245,6 +288,7 @@ a:hover {
   font-weight: 700;
   color: var(--ink-charcoal);
   font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
 }
 
 .kpi-foot {
@@ -256,15 +300,23 @@ a:hover {
 /* Main Workspace Grid */
 .workspace-grid {
   display: grid;
-  grid-template-columns: 1.55fr 1fr;
+  grid-template-columns: minmax(0, 1.72fr) minmax(0, 1fr);
   gap: 20px;
   align-items: start;
+}
+
+.col-main,
+.col-side {
+  min-width: 0;
+  max-width: 100%;
 }
 
 .panel {
   background-color: var(--paper-white);
   border: 1px solid var(--border-strong);
   margin-bottom: 20px;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .panel-header {
@@ -293,15 +345,20 @@ a:hover {
   color: var(--amber-deep);
   border: 1px solid var(--amber-border);
   font-weight: 700;
+  max-width: 100%;
 }
 
 .panel-body {
   padding: 16px;
+  min-width: 0;
 }
 
 /* Institutional B20 Table */
 .table-wrap {
+  width: 100%;
+  max-width: 100%;
   overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
 }
 
 table.b20-table {
@@ -313,11 +370,11 @@ table.b20-table {
 table.b20-table th {
   text-align: left;
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 10.5px;
   text-transform: uppercase;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.04em;
   color: var(--ink-muted);
-  padding: 10px 10px;
+  padding: 9px 7px;
   border-bottom: 2px solid var(--ink-charcoal);
   background-color: var(--bg-parchment);
   white-space: nowrap;
@@ -327,10 +384,11 @@ table.b20-table th.num,
 table.b20-table td.num {
   text-align: right;
   font-family: var(--font-mono);
+  white-space: nowrap;
 }
 
 table.b20-table td {
-  padding: 11px 10px;
+  padding: 10px 7px;
   border-bottom: 1px solid var(--border-hairline);
   vertical-align: middle;
 }
@@ -364,15 +422,16 @@ table.b20-table tbody tr.selected-row {
   background-color: var(--bg-surface);
   padding: 2px 6px;
   border: 1px solid var(--border-hairline);
+  white-space: nowrap;
 }
 
 /* Status & Spread Badges */
 .badge {
   display: inline-block;
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 700;
-  padding: 3px 8px;
+  padding: 3px 6px;
   border-radius: 2px;
   white-space: nowrap;
 }
@@ -428,6 +487,7 @@ button.btn {
   color: var(--bg-parchment);
   cursor: pointer;
   border-radius: 2px;
+  max-width: 100%;
   transition: background-color 0.12s ease, color 0.12s ease;
 }
 
@@ -467,6 +527,10 @@ button.btn-danger {
   margin-bottom: 14px;
 }
 
+.field {
+  min-width: 0;
+}
+
 .field label {
   display: block;
   font-family: var(--font-mono);
@@ -481,6 +545,7 @@ button.btn-danger {
   -webkit-appearance: none;
   appearance: none;
   width: 100%;
+  min-width: 0;
   padding: 7px 9px;
   background-color: var(--bg-parchment);
   color: var(--ink-charcoal);
@@ -513,6 +578,8 @@ a:focus-visible {
   padding: 14px;
   font-family: var(--font-mono);
   font-size: 12px;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .receipt-box.approved {
@@ -566,6 +633,33 @@ a:focus-visible {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .workspace-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .chain-proof-box {
+    max-width: 100%;
+  }
+}
+
+@media (max-width: 640px) {
+  .compliance-banner {
+    padding: 8px 12px;
+  }
+  .shell {
+    padding: 14px 12px 36px;
+  }
+  .masthead h1 {
+    font-size: 24px;
+  }
+  .kpi-strip {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .form-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .panel-body {
+    padding: 12px;
+  }
+  .geo-switcher select {
+    flex: 1 1 180px;
   }
 }

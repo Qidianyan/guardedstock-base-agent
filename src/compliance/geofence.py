@@ -91,7 +91,7 @@ EXECUTION_PATH_PREFIXES: tuple[str, ...] = (
     "/api/v1/mandate/sign",
     "/api/v1/mandate/submit",
     "/api/v1/bankr",
-    "/api/v1/o1",
+    "/api/v1/aerodrome",
     "/api/v1/aave/rescue",
 )
 

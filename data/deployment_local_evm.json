@@ -1,0 +1,50 @@
+{
+  "network": "local-evm",
+  "chainId": 8453,
+  "isLivePublicNetwork": false,
+  "deploymentStatus": "LOCAL_CANCUN_EVM_VERIFIED_AWAITING_PUBLIC_KEY_BROADCAST",
+  "contractName": "StockGuardMandate",
+  "compilerVersion": "0.8.38+commit.1835d247.Emscripten.clang",
+  "deployerAddress": "0x0cEdc82585aF6bCbB096364319f32584F051a126",
+  "contractAddress": "0x665B3AAeA46407453013B2Fa159A6d9Af2073b6f",
+  "deployTxHash": "0xc283487a040c06afd149f1d13d76afeeb23e77d88ae98315bf17a66eef483635",
+  "gasUsed": "3331913",
+  "domainSeparator": "0xb5fd5392943671f2a388cde22d55db54a3c4ce82145189f73a35a2f3c151fb3d",
+  "approvedRouters": [
+    "0xBE6D8f0d05cC4be24d5167a3eF062215bE6D18a5"
+  ],
+  "trustedNavFeeds": {
+    "NVDAc": {
+      "b20Token": "0xb20000000000000000000078ee7ce2fE4908108C",
+      "chainlinkNavFeed": "0x04689a41629776563E6822F76f2e57D148d28513"
+    },
+    "AAPLc": {
+      "b20Token": "0xb200000000000000000000C2e324d24d7eEcd1fb",
+      "chainlinkNavFeed": "0x787f13dEa48Db0897CbCDD985de77809D837F988"
+    },
+    "GOOGLc": {
+      "b20Token": "0xb2000000000000000000002D0BA3164cc74f58B7",
+      "chainlinkNavFeed": "0x5bF49E0ffA937CE2FfF033c739aD7C634c4D34F2"
+    },
+    "MSFTc": {
+      "b20Token": "0xB200000000000000000000Ab99cFa739E253872B",
+      "chainlinkNavFeed": "0xeB10A6c9aa7E537aEd766C08c35Dae35B321b18c"
+    },
+    "AMZNc": {
+      "b20Token": "0xb200000000000000000000d9192b6B456483C2E8",
+      "chainlinkNavFeed": "0x06A8E4b3aBB3B7543d8396FB2B763d22820cB295"
+    },
+    "METAc": {
+      "b20Token": "0xb2000000000000000000008bC8786B856E61707C",
+      "chainlinkNavFeed": "0x6526aE6797A76123638b863AeE4dD27Ba4E4b27D"
+    },
+    "MSTRc": {
+      "b20Token": "0xb2000000000000000000004884b426556b92883d",
+      "chainlinkNavFeed": "0xB3cE282CD188b35DA0E38D8Bc7d58e33173D202a"
+    }
+  },
+  "erc8021BuilderCodeTested": "bc_guardedstock",
+  "erc8021SuffixVerifiedOnEvm": true,
+  "snapshotBlockReference": 64805327,
+  "verifiedAtUtc": "2026-12-01T18:59:37.357Z"
+}
